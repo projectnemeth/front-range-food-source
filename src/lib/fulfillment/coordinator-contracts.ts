@@ -76,6 +76,16 @@ export const coordinatorCommandSchema = z.discriminatedUnion("action", [
     .strict(),
   z
     .object({
+      action: z.literal("releaseClaim"),
+      eventId: id,
+      operationId: id,
+      orderId: id,
+      expectedVersion: z.number().int().nonnegative(),
+      reason: z.string().trim().min(1).max(2000),
+    })
+    .strict(),
+  z
+    .object({
       action: z.literal("preview"),
       eventId: id,
       operationId: id,
@@ -120,8 +130,16 @@ export type ImportDraft = {
   appliedAt: string | null;
   rows: ImportRow[];
 };
+export type DryClaimSummary = {
+  orderId: string;
+  household: string;
+  version: number;
+  control: "active" | "held" | "cancelled" | "departed";
+  owner: string | null;
+};
 export type CoordinatorView = {
   reconciliations: ReconciliationSummary[];
+  claims: DryClaimSummary[];
   allocations: AllocationSummary[];
   event: EventConfig;
   staff: { uid: string; role: string; active: boolean }[];

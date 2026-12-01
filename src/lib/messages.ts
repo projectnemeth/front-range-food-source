@@ -17,7 +17,6 @@ export const messages = {
     refreshRequired: "Please refresh this page to continue.",
     duplicatePhone: "This phone number is already registered.",
     duplicateAddress: "This address is already registered.",
-    duplicateName: "This name is already registered.",
     duplicateFoodBankId: "This food bank ID is already registered.",
     checkError: "Unable to check existing orders. Retry before submitting.",
     settingsError: "Unable to load ordering availability.",
@@ -90,7 +89,6 @@ export const messages = {
     refreshRequired: "Actualice esta página para continuar.",
     duplicatePhone: "Este teléfono ya está registrado.",
     duplicateAddress: "Esta dirección ya está registrada.",
-    duplicateName: "Este nombre ya está registrado.",
     duplicateFoodBankId: "Este ID ya está registrado.",
     checkError:
       "No se pudieron comprobar los pedidos. Reintente antes de enviar.",
@@ -163,7 +161,6 @@ export const messages = {
     refreshRequired: "Обновите страницу.",
     duplicatePhone: "Телефон уже зарегистрирован.",
     duplicateAddress: "Адрес уже зарегистрирован.",
-    duplicateName: "Имя уже зарегистрировано.",
     duplicateFoodBankId: "Номер уже зарегистрирован.",
     checkError: "Не удалось проверить заявки. Повторите перед отправкой.",
     settingsError: "Не удалось загрузить расписание.",

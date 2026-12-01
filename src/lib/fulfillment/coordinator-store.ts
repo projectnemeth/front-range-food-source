@@ -22,7 +22,7 @@ import {
 } from "./coordinator-contracts";
 import { createFulfillmentOrder, type FulfillmentOrder } from "./model";
 import { fulfillmentKey } from "./store";
-import { WorkflowError } from "./workflow";
+import { applyCommand, WorkflowError } from "./workflow";
 
 function check(condition: unknown, code: string): asserts condition {
   if (!condition) throw new WorkflowError(code);
@@ -82,7 +82,25 @@ export class CoordinatorStore {
           .limit(201),
       );
       check(reviews.size <= 200, "setupLimitExceeded");
+      const claims = await tx.get(
+        this.db
+          .collection("fulfillmentOrders")
+          .where("manifest.eventId", "==", eventId)
+          .where("portions.advanceDry.state", "==", "picking")
+          .limit(201),
+      );
+      check(claims.size <= 200, "setupLimitExceeded");
       return {
+        claims: claims.docs.map((doc) => {
+          const order = doc.data() as FulfillmentOrder;
+          return {
+            orderId: doc.id,
+            household: order.manifest.householdLabel,
+            version: order.version,
+            control: order.control,
+            owner: order.portions.advanceDry.owner,
+          };
+        }),
         reconciliations: reviews.docs.map((doc) => ({
           id: doc.id,
           orderId: doc.data().orderId,
@@ -126,6 +144,8 @@ export class CoordinatorStore {
       command.action === "reconciliationCancel"
     )
       return new ReconciliationStore(this.db, this.clock).execute(uid, command);
+    if (command.action === "releaseClaim")
+      return this.releaseClaim(uid, command);
     if (command.action === "preview") return this.preview(uid, command);
     if (command.action === "apply") return this.apply(uid, command);
     if (
@@ -243,6 +263,78 @@ export class CoordinatorStore {
         { actor: uid, at: now, command },
       );
       return { eventId: command.eventId, replayed: false };
+    });
+  }
+
+  /** Returns an abandoned dry claim (e.g. a revoked or absent packer) to the
+   * queue. Only the assignment changes; see the "release" workflow command. */
+  private async releaseClaim(
+    uid: string,
+    command: Extract<CoordinatorCommand, { action: "releaseClaim" }>,
+  ) {
+    const event = this.event(command.eventId);
+    const ref = this.db.collection("fulfillmentOrders").doc(command.orderId);
+    const key = fulfillmentKey([uid, command.operationId]);
+    const receipt = event.collection("setupOperations").doc(key);
+    const fingerprint = fulfillmentKey(command);
+    const now = this.clock();
+    return this.db.runTransaction(async (tx) => {
+      await this.coordinator(tx, command.eventId, uid);
+      const [prior, snapshot] = await tx.getAll(receipt, ref);
+      if (prior.exists) {
+        check(prior.data()!.fingerprint === fingerprint, "operationConflict");
+        return {
+          eventId: command.eventId,
+          orderId: command.orderId,
+          replayed: true,
+        };
+      }
+      check(
+        snapshot.exists &&
+          snapshot.data()!.manifest.eventId === command.eventId,
+        "orderNotFound",
+      );
+      const current = snapshot.data() as FulfillmentOrder;
+      const release = {
+        type: "release" as const,
+        stage: "advanceDry" as const,
+        reason: command.reason,
+      };
+      const next = applyCommand(
+        current,
+        command.expectedVersion,
+        { id: uid, eventId: command.eventId, role: "coordinator" },
+        release,
+        now,
+      );
+      const previousOwner = current.portions.advanceDry.owner;
+      tx.set(ref, next);
+      tx.create(receipt, {
+        fingerprint,
+        actor: uid,
+        at: now,
+        action: command.action,
+      });
+      tx.create(ref.collection("activity").doc(`release-${key}`), {
+        type: "release",
+        command: release,
+        actor: uid,
+        at: now,
+        previousOwner,
+        previousVersion: current.version,
+        version: next.version,
+      });
+      tx.create(event.collection("activity").doc(key), {
+        actor: uid,
+        at: now,
+        command,
+        previousOwner,
+      });
+      return {
+        eventId: command.eventId,
+        orderId: command.orderId,
+        replayed: false,
+      };
     });
   }
 

@@ -621,7 +621,7 @@ function liveBridge(error) {
                   success({ authMode: "devices" });
                 },
                 getBuild() {
-                  success("2026-11-20.3");
+                  success("2026-12-01.1");
                 },
                 staffCall() {
                   failure(Error(error));

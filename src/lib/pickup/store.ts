@@ -32,7 +32,7 @@ import {
   lookupTable,
   enteredCell,
 } from "./dated-attendance";
-import { sheets, tabs, values, sourceId, formulaSafe, quote } from "./google";
+import { sheets, tabs, values, sourceId, quote } from "./google";
 export const actionSchema = z
   .object({
     id: z.string().max(500),
@@ -523,8 +523,20 @@ export class PickupStore {
     return this.db.runTransaction(async (tx) => {
       const j = (await tx.get(ref)).data() as Job | undefined;
       if (!j) throw new PickupError(404, "Job not found.");
-      if (j.status === "Prepared")
-        throw new PickupError(409, "This job has never been sent.");
+      if (
+        ![
+          "Submitted",
+          "Outcome unknown",
+          "Sending",
+          "Confirmed by staff",
+        ].includes(publicJob(j).status)
+      )
+        throw new PickupError(
+          409,
+          j.status === "Failed"
+            ? "This job failed and was not printed. Reprint with a reason instead."
+            : "This job has never been sent.",
+        );
       const changes = { status: "Confirmed by staff", confirmedAt: now() };
       tx.update(ref, changes);
       return publicJob({ ...j, ...changes });
@@ -665,7 +677,8 @@ export class PickupStore {
         for (const [externalId, candidates] of p.parsed.groups) {
           const id = `sheet:${sourceId()}:${p.event.sourceSheetId}:${encodeURIComponent(externalId)}`;
           seen.add(id);
-          await this.db.runTransaction(async (tx) => {
+          // Count after commit: the callback can run more than once on contention.
+          const flagged = await this.db.runTransaction(async (tx) => {
             const ref = this.reg(id),
               old = (await tx.get(ref)).data() as Registration | undefined;
             const r = mergeSource(
@@ -677,8 +690,9 @@ export class PickupStore {
             );
             tx.set(ref, r);
             this.dirty(tx);
-            if (r.errors.length) needsReview++;
+            return r.errors.length > 0;
           });
+          if (flagged) needsReview++;
           imported++;
         }
         for (const doc of existing.docs) {
@@ -758,6 +772,11 @@ export class PickupStore {
         sourceRow: candidate.sourceRow,
         duplicateReview: decision,
         reviewRequired: false,
+        // Must match mergeSource's fingerprint for a reviewed group, or the next
+        // unchanged import bumps the revision and stalls check-ins as "changed".
+        fingerprint: key(
+          JSON.stringify([candidate.key, r.groupKey, candidate.key, r.eventId]),
+        ),
         revision: r.revision + 1,
       });
       tx.create(this.db.collection("pickupAudit").doc(), {
@@ -897,7 +916,9 @@ export class PickupStore {
             r.arrival?.vehicle || "",
             r.reviewRequired || r.errors.length ? "Yes" : "No",
             stamp,
-          ].map(formulaSafe),
+          // Written with valueInputOption=RAW: stored as literal text, never parsed
+          // as a formula, so no apostrophe prefix (it would show up in the cell).
+          ].map((value) => value ?? ""),
         );
       }
       if (rows.size > 10000)

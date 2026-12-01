@@ -268,3 +268,36 @@ test("yearless date anchoring uses the Denver year at the UTC year boundary", ()
   assert.equal(pickupYear(new Date("2027-01-01T01:00:00Z")), 2026);
   assert.equal(pickupYear(new Date("2027-01-01T09:00:00Z")), 2027);
 });
+test("a check-in saved during an in-flight sync pass is sent in the same submit, not left waiting", async () => {
+  const f = fixture(),
+    client = f.make();
+  await client.bind("ipad");
+  await client.submit("requestAction", request, context); // offline: saved only
+  f.connect();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  f.transport(async (_method, input) => {
+    f.attempts.push(structuredClone(input));
+    if (f.attempts.length === 1) await gate; // first send is slow
+    return ack;
+  });
+  const background = client.flush(); // timer pass starts with only the first entry
+  await new Promise((resolve) => setImmediate(resolve));
+  const second = {
+    ...request,
+    id: "household-2",
+    token: "second-token-123456",
+  };
+  const submitted = client.submit("requestAction", second, context);
+  await new Promise((resolve) => setImmediate(resolve));
+  release();
+  await background;
+  const result = await submitted;
+  assert.equal(result.queued, undefined);
+  assert.equal(result.checkedInAt, ack.checkedInAt);
+  assert.deepEqual(
+    f.attempts.map((a) => (a as { token: string }).token),
+    [request.token, second.token],
+  );
+  assert.equal(f.data.size, 0);
+});

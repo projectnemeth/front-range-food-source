@@ -13,6 +13,7 @@
     "test:browser": "node scripts/test-env.mjs ./node_modules/.bin/playwright test",
     "build:test": "node scripts/test-env.mjs npm run build",
     "migrate": "tsx scripts/migrate.ts",
+    "release-reservation": "tsx scripts/release-reservation.ts",
     "fulfillment:preflight": "tsx scripts/fulfillment-source-preflight.ts",
     "fulfillment:review-source": "tsx scripts/fulfillment-review-source.ts",
     "test:pickup": "node --import tsx --test tests/pickup.test.ts",

@@ -787,3 +787,48 @@ test("the first post-deployment refresh upgrades clean legacy attendance without
   assert.equal(displayed()[0].includes("FRFS Lookup Row"), true);
   assert.equal(await store.syncAttendance(), "not pending");
 });
+test("resolving a repeated ID# does not make the next unchanged import report a changed registration", async () => {
+  sourceGrid.push(["later", "R2", "Second Household", "No phone", "3"]);
+  await store.importSource();
+  const id = "sheet:source:12:R2";
+  const held = (await store.reg(id).get()).data() as Registration;
+  assert.equal(held.reviewRequired, true);
+  const chosen = held.duplicateCandidates!.find((c) => c.householdSize === 3)!;
+  await store.resolveDuplicate(
+    {
+      id,
+      revision: held.revision,
+      groupKey: held.groupKey,
+      candidateKey: chosen.key,
+      reason: "Confirmed by phone",
+    },
+    "user:coordinator",
+  );
+  const reviewed = (await store.reg(id).get()).data() as Registration;
+  await store.importSource(); // source unchanged
+  const after = (await store.reg(id).get()).data() as Registration;
+  assert.equal(after.revision, reviewed.revision);
+  assert.equal(after.householdSize, 3);
+  await store.action(
+    action({ id, revision: reviewed.revision, token: "dup-checkin-000001" }),
+    "device:1",
+  );
+  assert.equal(sends, 1);
+});
+test("a job the print service rejected cannot be marked as printed", async () => {
+  const result = await store.action(action(), "device:1");
+  await store.job(result.job!.id).update({ status: "Failed" });
+  await assert.rejects(
+    store.confirmPrinted(result.job!.id),
+    /failed and was not printed/,
+  );
+});
+test("attendance summary keeps phone and name text exactly, without a visible quote prefix", async () => {
+  await store
+    .reg(registration.id)
+    .update({ phone: "+1 303 555 0100", name: "=Not a formula" });
+  await store.exportAttendance();
+  const row = putRows.find((r) => r[0] === registration.id)!;
+  assert.equal(row[6], "+1 303 555 0100");
+  assert.equal(row[5], "=Not a formula");
+});

@@ -3,7 +3,7 @@
 // Version stamp. Change it with every code change; the page compares it with its own stamp
 // so a coordinator can see whether both deployments run the latest code.
 function getBuild() {
-  return "2026-11-20.3";
+  return "2026-12-01.1";
 }
 function config_() {
   const props = PropertiesService.getScriptProperties();

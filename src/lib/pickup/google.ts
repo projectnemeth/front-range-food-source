@@ -114,7 +114,3 @@ export async function values(tab: string, range: string): Promise<unknown[][]> {
   );
   return data.values || [];
 }
-export const formulaSafe = (value: unknown) =>
-  typeof value === "string" && /^\s*[=+@-]/.test(value)
-    ? "'" + value
-    : (value ?? "");

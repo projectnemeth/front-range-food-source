@@ -60,9 +60,17 @@ function scheduledAttendance_() {
   return attendanceMirror_();
 }
 function attendanceCell_(value) {
-  // Export text as text, even when a name/phone/vehicle resembles a Sheets formula.
-  const text = value == null ? "" : String(value);
-  return /^[\s]*[=+@-]/.test(text) ? "'" + text : text;
+  // setValues parses strings like typed input. Quote text that Sheets would turn into a
+  // formula, number, date or boolean ("=…", "+1 303…", car "042", "11/20", "TRUE") so it
+  // stays literal. Numbers and dates read back from the tab pass through unchanged.
+  if (value == null) return "";
+  if (typeof value !== "string") return value;
+  if (value.startsWith("'")) return value;
+  return /^\s*[=+@-]/.test(value) ||
+    /^[\s$%.,/():-]*\d[\d\s$%.,/():-]*$/.test(value) ||
+    /^\s*(true|false)\s*$/i.test(value)
+    ? "'" + value
+    : value;
 }
 function attendanceMirror_() {
   try {
@@ -99,7 +107,12 @@ function attendanceMirror_() {
           throw new Error(
             "FRFS Attendance already contains a different layout. Rename it before enabling export. No attendance cells changed.",
           );
-        prior = values.slice(1).filter((row) => row[0]);
+        // Retained rows are rewritten too, so they need the same literal-text quoting:
+        // getValues drops the quote prefix written by an earlier export.
+        prior = values
+          .slice(1)
+          .filter((row) => row[0])
+          .map((row) => row.map(attendanceCell_));
       }
       const byId = new Map();
       for (const row of prior) {

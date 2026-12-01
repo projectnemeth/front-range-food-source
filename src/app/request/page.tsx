@@ -25,6 +25,9 @@ export default function RequestPage() {
   const [loadingSettings, setLoadingSettings] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
+  const [messageKind, setMessageKind] = useState<"success" | "error">(
+    "success",
+  );
   const [currentBatchId, setCurrentBatchId] = useState<string | null>(null);
   const [checkLoading, setCheckLoading] = useState(true);
   const [checkError, setCheckError] = useState(false);
@@ -86,6 +89,7 @@ export default function RequestPage() {
           setDisclaimerAgreed(false);
           setStep(1);
           setMessage(t("fix.staleBatch"));
+          setMessageKind("error");
         }
         priorPickup.current = {
           id: data.currentBatchId,
@@ -187,6 +191,7 @@ export default function RequestPage() {
       return;
     if (hasOrdered) {
       setMessage(t("request.alreadyOrdered"));
+      setMessageKind("error");
       return;
     }
 
@@ -236,6 +241,7 @@ export default function RequestPage() {
 
       if (response.ok) {
         setMessage(t("request.successMessage"));
+        setMessageKind("success");
         setHasOrdered(true);
         // Reset form
         setItems("");
@@ -263,6 +269,7 @@ export default function RequestPage() {
           err instanceof Error ? err.message : "serverError",
         ),
       );
+      setMessageKind("error");
       setRetry((n) => n + 1);
     }
     setSubmitting(false);
@@ -361,14 +368,10 @@ export default function RequestPage() {
 
         {message && (
           <div
-            className={`p-md mb-md rounded ${message.includes(t("common.error")) ? "bg-red-100 text-red-800" : "bg-green-100 text-green-800"}`}
+            className={`p-md mb-md rounded ${messageKind === "error" ? "bg-red-100 text-red-800" : "bg-green-100 text-green-800"}`}
             style={{
-              backgroundColor: message.includes(t("common.error"))
-                ? "#FEE2E2"
-                : "#D1FAE5",
-              color: message.includes(t("common.error"))
-                ? "#991B1B"
-                : "#065F46",
+              backgroundColor: messageKind === "error" ? "#FEE2E2" : "#D1FAE5",
+              color: messageKind === "error" ? "#991B1B" : "#065F46",
             }}
           >
             {message}

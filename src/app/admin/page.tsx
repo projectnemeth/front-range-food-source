@@ -11,10 +11,11 @@ import {
   getDocs,
   orderBy,
   query,
-  updateDoc,
+  runTransaction,
   limit,
   getCountFromServer,
   where,
+  Timestamp,
 } from "firebase/firestore";
 import { getCurrentBatchId } from "@/lib/batchUtils";
 import { loadOrders, type Cursor } from "@/lib/admin-orders";
@@ -54,32 +55,39 @@ export default function AdminDashboard() {
     let cancelled = false;
     const initial = async () => {
       try {
-        const [snap, current, all, newFamilies] = await Promise.all([
-          getDocs(
-            query(
-              collection(db, "batches"),
-              orderBy("createdAt", "desc"),
-              limit(100),
-            ),
-          ),
-          getCurrentBatchId(),
-          getCountFromServer(collection(db, "users")),
-          getCountFromServer(
-            query(
-              collection(db, "users"),
-              where(
-                "createdAt",
-                ">=",
-                new Date(Date.now() - 21 * 86400000).toISOString(),
+        const since = new Date(Date.now() - 21 * 86400000);
+        // createdAt is an ISO string on current profiles but a Timestamp (or a
+        // Date, stored as a Timestamp) on legacy ones; Firestore compares values
+        // only within one type, so count each representation separately.
+        const [snap, current, all, newFamilies, legacyNewFamilies] =
+          await Promise.all([
+            getDocs(
+              query(
+                collection(db, "batches"),
+                orderBy("createdAt", "desc"),
+                limit(100),
               ),
             ),
-          ),
-        ]);
+            getCurrentBatchId(),
+            getCountFromServer(collection(db, "users")),
+            getCountFromServer(
+              query(
+                collection(db, "users"),
+                where("createdAt", ">=", since.toISOString()),
+              ),
+            ),
+            getCountFromServer(
+              query(
+                collection(db, "users"),
+                where("createdAt", ">=", Timestamp.fromDate(since)),
+              ),
+            ),
+          ]);
         if (cancelled) return;
         setBatches(snap.docs.map((d) => ({ ...d.data(), id: d.id }) as Batch));
         setBatch(current || snap.docs[0]?.id || "*");
         setFamilies(all.data().count);
-        setRecent(newFamilies.data().count);
+        setRecent(newFamilies.data().count + legacyNewFamilies.data().count);
       } catch {
         if (!cancelled) {
           setError(true);
@@ -143,8 +151,20 @@ export default function AdminDashboard() {
     setUpdating(order.id);
     try {
       const status = checked ? "PACKED" : "PENDING";
-      await updateDoc(doc(db, "orders", order.id), {
-        [`packingStatus.${kind}`]: status,
+      const ref = doc(db, "orders", order.id);
+      // Rules require a complete packingStatus map. Legacy orders may lack the
+      // map or a key, so write both keys from the latest stored values.
+      await runTransaction(db, async (tx) => {
+        const current = (await tx.get(ref)).data()?.packingStatus ?? {};
+        const valid = (v: unknown) =>
+          v === "PACKED" || v === "PENDING" ? v : "PENDING";
+        tx.update(ref, {
+          packingStatus: {
+            dryGoods: valid(current.dryGoods),
+            freshGoods: valid(current.freshGoods),
+            [kind]: status,
+          },
+        });
       });
       setOrders((prev) =>
         prev.map((v) =>
@@ -195,8 +215,8 @@ export default function AdminDashboard() {
         <h1>{t("admin.dashboard")}</h1>
         <Link href="/admin/settings">{t("admin.settings")}</Link>
         <p>
-          {t("fix.household")}: {families ?? "—"} ·{" "}
-          {t("admin.newFamilies")}: {recent ?? "—"}
+          {t("fix.household")}: {families ?? "—"} · {t("admin.newFamilies")}:{" "}
+          {recent ?? "—"}
         </p>
         <label>
           {t("admin.selectBatch")}

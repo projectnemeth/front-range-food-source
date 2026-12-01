@@ -38,10 +38,17 @@ function fixture() {
       insertRowsAfter() {},
       insertColumnsAfter() {},
       getRange: (row, col, count, width) => ({
+        // Like Sheets, a leading apostrophe is a hidden text prefix, not part of the value.
         getValues: () =>
           tab.values
             .slice(row - 1, row - 1 + count)
-            .map((r) => r.slice(col - 1, col - 1 + width)),
+            .map((r) =>
+              r
+                .slice(col - 1, col - 1 + width)
+                .map((v) =>
+                  typeof v === "string" && v.startsWith("'") ? v.slice(1) : v,
+                ),
+            ),
         setValues: (data) => {
           if (fail) throw Error("simulated permission failure");
           writes++;
@@ -125,7 +132,7 @@ test("attendance mirror writes expected and arrived, history and walk-ups only t
   assert.equal(rows[1][8], "Expected");
   assert.equal(rows[2][8], "Arrived");
   assert.equal(rows[2][10], "Yes");
-  assert.equal(rows[2][12], "007");
+  assert.equal(rows[2][12], "'007"); // quoted so Sheets keeps the leading zero
   assert.equal(JSON.stringify(f.tabs.get("Response tab").values), before);
   assert.ok(f.props.LAST_ATTENDANCE_SYNC);
 });
@@ -163,4 +170,29 @@ test("unauthorized export, unrelated destination layout and service failures do 
   assert.equal(JSON.stringify(f.records), before);
   f.deny();
   assert.throws(() => f.c.syncAttendanceToSource(), /not authorized/);
+});
+test("rows retained from earlier exports stay literal text when rewritten", () => {
+  const f = fixture();
+  f.records[0].phone = "+1 303 555 0100";
+  f.records[0].checkedInAt = "2026-11-20T18:00:00Z";
+  f.records[0].arrival = { number: "042", line: "blue", vehicle: "-" };
+  f.c.syncAttendanceToSource();
+  // The household leaves the list; its row is now carried forward from the tab itself.
+  f.records.splice(0, 1, {
+    id: "other-event:X",
+    eventId: "other",
+    name: "Another Person",
+    householdSize: 1,
+    errors: [],
+  });
+  f.c.syncAttendanceToSource();
+  f.c.syncAttendanceToSource();
+  const row = f.tabs
+    .get("FRFS Attendance")
+    .values.find((r) => r[0] === "sheet:event:A");
+  assert.equal(row[6], "'+1 303 555 0100");
+  assert.equal(row[12], "'042");
+  assert.equal(row[14], "'-");
+  assert.equal(row[7], 3); // numbers are not turned into text
+  assert.equal(row[8], "Arrived");
 });

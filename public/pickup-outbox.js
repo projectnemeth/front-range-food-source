@@ -166,7 +166,12 @@
             "200 check-ins are waiting on this iPad. Reconnect before adding more.",
           );
         if (!existing) await put(entry); // Commit to IndexedDB before touching the network.
+        // A pass already in progress (the 15-second timer, reconnect) may have read the
+        // outbox before this entry was saved. Run one more pass so it is sent now rather
+        // than showing "waiting to sync" while online.
+        const joinedRunningPass = !!running;
         await flush();
+        if (joinedRunningPass && !results.has(entry.token)) await flush();
         const result = results.get(entry.token);
         results.delete(entry.token);
         return (

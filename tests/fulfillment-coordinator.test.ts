@@ -440,6 +440,160 @@ test("claim after preview rejects the whole update batch without overwriting wor
   );
 });
 
+test("coordinators release abandoned dry claims for another packer with an audit trail", async () => {
+  await store.execute("admin", setup);
+  const first = await preview();
+  await apply();
+  const orderId = first.rows[0].manifest.id;
+  const ref = adminDb.doc(`fulfillmentOrders/${orderId}`);
+  await event().update({ enabled: true, status: "OPEN" });
+  await event().collection("staff").doc("packer").set({
+    role: "packer",
+    active: true,
+  });
+  const packing = new FulfillmentStore(adminDb, () => now);
+  await packing.execute(
+    "packer",
+    {
+      eventId: manifest.eventId,
+      orderId,
+      operationId: "claim",
+      expectedVersion: 0,
+      command: { type: "claim", stage: "advanceDry" },
+    },
+    "dry",
+  );
+  await packing.execute(
+    "packer",
+    {
+      eventId: manifest.eventId,
+      orderId,
+      operationId: "resolve",
+      expectedVersion: 1,
+      command: {
+        type: "resolve",
+        lineId: "rice",
+        quantity: 2,
+        replacement: null,
+        reason: null,
+      },
+    },
+    "dry",
+  );
+  await store.execute("admin", {
+    action: "staff",
+    eventId: manifest.eventId,
+    operationId: "revoke",
+    expectedVersion: (await event().get()).data()!.version,
+    uid: "packer",
+    role: "packer",
+    active: false,
+  });
+  const view = await store.read("admin", { eventId: manifest.eventId });
+  assert.deepEqual(view.claims, [
+    {
+      orderId,
+      household: manifest.householdLabel,
+      version: 2,
+      control: "active",
+      owner: "packer",
+    },
+  ]);
+  const release = {
+    action: "releaseClaim",
+    eventId: manifest.eventId,
+    operationId: "release",
+    orderId,
+    expectedVersion: 2,
+    reason: "Volunteer left early",
+  };
+  await rejects("forbidden", store.execute("packer", release));
+  await rejects(
+    "staleVersion",
+    store.execute("admin", {
+      ...release,
+      operationId: "stale",
+      expectedVersion: 1,
+    }),
+  );
+  await rejects(
+    "orderNotFound",
+    store.execute("admin", {
+      ...release,
+      operationId: "missing",
+      orderId: "missing",
+    }),
+  );
+  const results = await Promise.all([
+    store.execute("admin", release),
+    store.execute("admin", release),
+  ]);
+  assert.equal(results.filter((r) => "replayed" in r && !r.replayed).length, 1);
+  await rejects(
+    "operationConflict",
+    store.execute("admin", { ...release, reason: "Different" }),
+  );
+  await rejects(
+    "portionNotClaimed",
+    store.execute("admin", {
+      ...release,
+      operationId: "again",
+      expectedVersion: 3,
+    }),
+  );
+  const order = (await ref.get()).data() as FulfillmentOrder;
+  assert.equal(order.version, 3);
+  assert.deepEqual(order.portions.advanceDry, { state: "queued", owner: null });
+  assert.equal(order.resolutions.rice.quantity, 2);
+  const key = fulfillmentKey(["admin", "release"]);
+  const audit = (
+    await ref.collection("activity").doc(`release-${key}`).get()
+  ).data()!;
+  assert.equal(audit.type, "release");
+  assert.equal(audit.previousOwner, "packer");
+  assert.equal(audit.command.reason, "Volunteer left early");
+  assert.equal(audit.previousVersion, 2);
+  assert.equal(
+    (await event().collection("activity").doc(key).get()).data()!.previousOwner,
+    "packer",
+  );
+  assert.deepEqual(
+    (await store.read("admin", { eventId: manifest.eventId })).claims,
+    [],
+  );
+  await event().collection("staff").doc("packer-b").set({
+    role: "packer",
+    active: true,
+  });
+  await packing.execute(
+    "packer-b",
+    {
+      eventId: manifest.eventId,
+      orderId,
+      operationId: "claim",
+      expectedVersion: 3,
+      command: { type: "claim", stage: "advanceDry" },
+    },
+    "dry",
+  );
+  assert.equal((await ref.get()).data()!.portions.advanceDry.owner, "packer-b");
+  // Packers cannot release through the dry-packing API either.
+  await rejects(
+    "dryOnly",
+    packing.execute(
+      "packer-b",
+      {
+        eventId: manifest.eventId,
+        orderId,
+        operationId: "self-release",
+        expectedVersion: 4,
+        command: { type: "release", stage: "advanceDry", reason: "Leaving" },
+      },
+      "dry",
+    ),
+  );
+});
+
 test("held, arrived, resolved and packed orders cannot be replaced by source imports", async () => {
   await store.execute("admin", setup);
   const first = await preview();

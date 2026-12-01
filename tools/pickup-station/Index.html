@@ -811,7 +811,7 @@
         document.body?.getAttribute("data-coordinator") === "true";
       const deviceStorageKey = "frfs_device_access_v1";
       // Must match getBuild() in Code.gs. package.py refuses to build if they differ.
-      const clientBuild = "2026-11-20.3";
+      const clientBuild = "2026-12-01.1";
       // Each iPad remembers its own car line; volunteers switch it only when they change lines.
       const lineStorageKey = "frfs_car_line_v1";
       const arrivalDrafts = new Map();
@@ -1928,15 +1928,22 @@
           note("Enter the 3-digit number first.", true);
           return;
         }
+        // Each line numbers its own cars, so only the same number on the same line clashes.
         const clash = records.find(
-          (x) => x.checkedInAt && x.arrival && x.arrival.number === d.number,
+          (x) =>
+            x.checkedInAt &&
+            x.arrival &&
+            x.arrival.number === d.number &&
+            x.arrival.line === carLine,
         );
         if (
           clash &&
           !confirm(
             "Number " +
               d.number +
-              " is already used for " +
+              " is already used on the " +
+              lineName(carLine) +
+              " line for " +
               clash.name +
               ". Use it again?",
           )
@@ -2318,19 +2325,23 @@
             note("Enter the 3-digit number first.", true);
             return;
           }
+          // Each line numbers its own cars, so only the same number on the same line clashes.
           const clash = records.find(
             (x) =>
               x.id !== r.id &&
               x.checkedInAt &&
               x.arrival &&
-              x.arrival.number === d.number,
+              x.arrival.number === d.number &&
+              x.arrival.line === carLine,
           );
           if (
             clash &&
             !confirm(
               "Number " +
                 d.number +
-                " is already used for " +
+                " is already used on the " +
+                lineName(carLine) +
+                " line for " +
                 clash.name +
                 ". Use it again?",
             )

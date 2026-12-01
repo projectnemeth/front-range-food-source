@@ -156,6 +156,10 @@ export const commandSchema = z.discriminatedUnion("type", [
     })
     .strict(),
   z.object({ type: z.literal("approve"), lineId: id, reason: text }).strict(),
+  // Coordinator-only: return an abandoned claim to the queue for another packer.
+  z
+    .object({ type: z.literal("release"), stage: stageSchema, reason: text })
+    .strict(),
   z
     .object({
       type: z.literal("pack"),

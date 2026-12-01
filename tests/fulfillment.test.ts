@@ -166,6 +166,87 @@ test("claims reject a competing actor and stale versions without mutating existi
   assert.equal(claimed.portions.advanceDry.owner, actors.packer.id);
 });
 
+test("coordinators release abandoned claims without discarding recorded work", () => {
+  const release: Command = {
+    type: "release",
+    stage: "advanceDry",
+    reason: "Volunteer left",
+  };
+  fails("portionNotClaimed", () => run(make(), release, actors.coordinator));
+  let order = run(make(), { type: "claim", stage: "advanceDry" });
+  order = run(order, {
+    type: "resolve",
+    lineId: "rice",
+    quantity: 1,
+    replacement: null,
+    reason: "Shortage",
+  });
+  order = run(
+    order,
+    { type: "approve", lineId: "rice", reason: "Reviewed" },
+    actors.coordinator,
+  );
+  fails("forbidden", () => run(order, release));
+  fails("forbidden", () => run(order, release, actors.otherPacker));
+  fails("staleVersion", () =>
+    applyCommand(order, order.version - 1, actors.coordinator, release, now),
+  );
+  const held = run(
+    order,
+    { type: "control", state: "held", reason: "Review" },
+    actors.coordinator,
+  );
+  assert.equal(
+    run(held, release, actors.coordinator).portions.advanceDry.state,
+    "queued",
+  );
+  const released = run(order, release, actors.coordinator);
+  assert.deepEqual(released.portions.advanceDry, {
+    state: "queued",
+    owner: null,
+  });
+  assert.deepEqual(released.resolutions, order.resolutions);
+  assert.deepEqual(released.packages, []);
+  assert.equal(released.version, order.version + 1);
+  fails("notAssigned", () =>
+    run(released, {
+      type: "resolve",
+      lineId: "diapers",
+      quantity: 1,
+      replacement: null,
+      reason: null,
+    }),
+  );
+  let next = run(
+    released,
+    { type: "claim", stage: "advanceDry" },
+    actors.otherPacker,
+  );
+  next = run(
+    next,
+    {
+      type: "resolve",
+      lineId: "diapers",
+      quantity: 1,
+      replacement: null,
+      reason: null,
+    },
+    actors.otherPacker,
+  );
+  next = run(
+    next,
+    {
+      type: "pack",
+      stage: "advanceDry",
+      packages: [{ id: "D1", location: "B04" }],
+    },
+    actors.otherPacker,
+  );
+  assert.equal(next.portions.advanceDry.state, "packed");
+  assert.equal(next.portions.advanceDry.owner, actors.otherPacker.id);
+  fails("portionNotClaimed", () => run(next, release, actors.coordinator));
+});
+
 test("shortages and substitutions require coordinator approval that is invalidated by edits", () => {
   let order = createFulfillmentOrder({
     ...manifest,

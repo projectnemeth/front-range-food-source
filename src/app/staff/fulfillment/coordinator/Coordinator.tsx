@@ -58,6 +58,9 @@ const errors: Record<string, string> = {
     "Change an instruction or quantity before generating a preview, or abandon the review.",
   reconciliationPackages:
     "Record a disposition for every existing package exactly once.",
+  portionNotClaimed:
+    "This dry portion is no longer claimed. Reload the event to see its current state.",
+  orderNotFound: "That order is not part of this event. Reload the event.",
   locationCountConflict:
     "Staging counts changed or do not match this order. Verify the positions before proceeding.",
   allocationAlreadyReleased:
@@ -264,7 +267,9 @@ function CoordinatorWorkspace({
         setMessage(
           command.action === "apply"
             ? `Import saved: ${body.count} new orders; ${body.updated ?? 0} unstarted orders updated. Existing work preserved.`
-            : "Setup saved.",
+            : command.action === "releaseClaim"
+              ? "Claim released. The dry portion is queued for another packer; recorded line outcomes were kept."
+              : "Setup saved.",
         );
       }
       await read(command.eventId);
@@ -528,6 +533,60 @@ function CoordinatorWorkspace({
               </form>
             </section>
           </div>
+          <section className={styles.panel}>
+            <h2>Dry claims in progress</h2>
+            <p>
+              Release a claim only when its volunteer has stopped (for example,
+              after revoking their access). The portion returns to the queue;
+              lines already recorded stay on the order for the next packer to
+              verify.
+            </p>
+            {!view.claims.length && <p>No dry portions are being picked.</p>}
+            <ul>
+              {view.claims.map((claim) => {
+                const owner = view.staff.find((s) => s.uid === claim.owner);
+                return (
+                  <li key={claim.orderId}>
+                    <p>
+                      {claim.household} · order {claim.orderId} · assigned to{" "}
+                      {claim.owner ?? "nobody"}
+                      {owner && !owner.active ? " (access revoked)" : ""}
+                      {claim.control !== "active" ? ` · ${claim.control}` : ""}
+                    </p>
+                    <form
+                      className={styles.toolbar}
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (disabled) return;
+                        if (
+                          !window.confirm(
+                            `Release ${claim.owner ?? "this volunteer"}'s claim on ${claim.household}? Retrieve any goods already on their cart first.`,
+                          )
+                        )
+                          return;
+                        void send({
+                          action: "releaseClaim",
+                          eventId: view.event.id,
+                          operationId: crypto.randomUUID(),
+                          orderId: claim.orderId,
+                          expectedVersion: claim.version,
+                          reason: String(
+                            new FormData(e.currentTarget).get("reason"),
+                          ),
+                        });
+                      }}
+                    >
+                      <label>
+                        Reason
+                        <input name="reason" required maxLength={2000} />
+                      </label>
+                      <button disabled={disabled}>Release claim</button>
+                    </form>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
           <ReconciliationPanel
             key={`reconciliation-${view.event.id}`}
             view={view}

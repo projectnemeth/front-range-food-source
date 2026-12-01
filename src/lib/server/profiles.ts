@@ -11,6 +11,10 @@ export function normalize(v: string) {
 export function reservationId(kind: string, value: string) {
   return createHash("sha256").update(`${kind}:${value}`).digest("hex");
 }
+export type ReservationKind = "phone" | "address" | "foodBankId";
+export function reservationValue(kind: ReservationKind, value: string) {
+  return kind === "phone" ? normalizedPhone(value) : normalize(value);
+}
 export async function finalizeProfile(
   uid: string,
   email: string,
@@ -19,11 +23,10 @@ export async function finalizeProfile(
   const data = profileSchema.parse(input);
   for (let attempt = 0; attempt < 3; attempt++) {
     const foodBankId = data.foodBankId || `FB-${randomUUID()}`;
-    const values = {
-      phone: normalizedPhone(data.phone),
-      address: normalize(data.address),
-      foodBankId: normalize(foodBankId),
-      name: normalize(`${data.firstName} ${data.lastName}`),
+    const values: Record<ReservationKind, string> = {
+      phone: reservationValue("phone", data.phone),
+      address: reservationValue("address", data.address),
+      foodBankId: reservationValue("foodBankId", foodBankId),
     };
     try {
       return await adminDb.runTransaction(async (tx) => {
@@ -46,21 +49,12 @@ export async function finalizeProfile(
           adminDb.collection("users").where("phone", "==", data.phone),
           adminDb.collection("users").where("address", "==", data.address),
           adminDb.collection("users").where("foodBankId", "==", foodBankId),
-          adminDb
-            .collection("users")
-            .where("firstName", "==", data.firstName)
-            .where("lastName", "==", data.lastName),
         ];
         for (let i = 0; i < queries.length; i++)
           if (!(await tx.get(queries[i].limit(1))).empty)
             throw new HttpError(
               409,
-              [
-                "duplicatePhone",
-                "duplicateAddress",
-                "duplicateFoodBankId",
-                "duplicateName",
-              ][i],
+              ["duplicatePhone", "duplicateAddress", "duplicateFoodBankId"][i],
             );
         tx.create(ref, {
           ...data,

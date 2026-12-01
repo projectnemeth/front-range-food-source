@@ -27,6 +27,14 @@ const messages: Record<string, string> = {
 const message = (code: string) =>
   messages[code] ??
   `Could not save (${code}). Review the order or ask the coordinator.`;
+// The server re-checks these before looking up an operation receipt, so on a
+// retry they cannot tell whether the original save was committed.
+const preReceiptRejections = [
+  "unauthorized",
+  "notEnabled",
+  "eventDisabled",
+  "forbidden",
+];
 type Pending = {
   eventId: string;
   orderId: string;
@@ -109,7 +117,9 @@ function Workspace({
   const [selected, setSelected] = useState("");
   const [cursor, setCursor] = useState("");
   const [data, setData] = useState<DryResponse | null>(null);
+  // Action errors stay until the next action; read errors clear on recovery.
   const [error, setError] = useState("");
+  const [readError, setReadError] = useState("");
   const [saved, setSaved] = useState("");
   const [lastRead, setLastRead] = useState(0);
   const [now, setNow] = useState(0);
@@ -137,16 +147,17 @@ function Workspace({
       if (!response.ok) {
         setData(null);
         setLastRead(0);
-        setError(message(body.error));
+        setReadError(message(body.error));
         return;
       }
+      setReadError("");
       setData(body);
       setLastRead(Date.now());
       setNow(Date.now());
     } catch {
       if (sequence === requestSequence.current) {
         setLastRead(0);
-        setError("Connection interrupted. Refresh before continuing.");
+        setReadError("Connection interrupted. Refresh before continuing.");
       }
     }
   }, [event, cursor, selected, user]);
@@ -183,7 +194,7 @@ function Workspace({
 
   const fresh = online && lastRead > 0 && now - lastRead < 15000;
   const disabled = busy || !!pending || !fresh;
-  const send = async (operation: Pending) => {
+  const send = async (operation: Pending, retry = false) => {
     if (sending.current || !navigator.onLine) return;
     sending.current = true;
     setBusy(true);
@@ -203,6 +214,14 @@ function Workspace({
       });
       const body = await response.json();
       if (response.status >= 500) throw new Error("unknownOutcome");
+      if (retry && preReceiptRejections.includes(body.error)) {
+        // The earlier attempt may have been saved; keep it pending.
+        setError(
+          `Save outcome unknown: ${message(body.error)} Ask the coordinator to check this order before redoing this step.`,
+        );
+        await read();
+        return;
+      }
       setPending(null);
       if (response.ok) setSaved("Saved. Checklist refreshed.");
       else setError(message(body.error));
@@ -261,6 +280,7 @@ function Workspace({
           setSelected("");
           setCursor("");
           setError("");
+          setReadError("");
           setSaved("");
           setEvent(value);
         }}
@@ -280,7 +300,7 @@ function Workspace({
           type="button"
           disabled={!event || busy}
           onClick={() => {
-            setError("");
+            if (!pending) setError("");
             void read();
           }}
         >
@@ -295,11 +315,16 @@ function Workspace({
         </p>
       )}
       <p role="alert" className={styles.warning}>
+        {readError}
+        {readError && error ? " " : ""}
         {error}
       </p>
       <p role="status">{saved}</p>
       {pending && (
-        <button disabled={busy || !online} onClick={() => void send(pending)}>
+        <button
+          disabled={busy || !online}
+          onClick={() => void send(pending, true)}
+        >
           Retry same save
         </button>
       )}

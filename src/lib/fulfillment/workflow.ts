@@ -111,7 +111,12 @@ export function applyCommand(
     order.arrival = command.arrival;
     releasePerishables(order);
   } else {
-    requireState(order.control === "active", "orderInactive");
+    // Releasing only removes an assignment, so it is allowed on held orders;
+    // claiming the released portion still requires an active order.
+    requireState(
+      order.control === "active" || command.type === "release",
+      "orderInactive",
+    );
     if (["claim", "resolve", "pack"].includes(command.type)) {
       requireState(coordinator || actor.role === "packer", "forbidden");
     }
@@ -125,6 +130,18 @@ export function applyCommand(
         requireState(portion.state === "queued", "portionUnavailable");
         portion.owner = actor.id;
         portion.state = "picking";
+        break;
+      }
+      case "release": {
+        requireState(coordinator, "forbidden");
+        const portion = order.portions[command.stage];
+        requireState(portion.state === "picking", "portionNotClaimed");
+        // Packages and staging positions only exist once a portion is packed,
+        // so a picking portion has none to undo. Line resolutions belong to
+        // the order, not the volunteer (approvals are the coordinator's), so
+        // they are preserved as completed work for the next packer to verify.
+        portion.owner = null;
+        portion.state = "queued";
         break;
       }
       case "resolve": {

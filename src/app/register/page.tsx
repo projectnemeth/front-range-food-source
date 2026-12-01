@@ -44,6 +44,17 @@ export default function RegisterPage() {
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    // A cleared count field parses to NaN; catch it here with a specific message
+    // instead of submitting and getting a generic invalid-input error.
+    const counts = [adults, children, seniors];
+    if (counts.some((n) => !Number.isInteger(n) || n < 0 || n > 100)) {
+      setError(t("register.invalidHouseholdCount"));
+      return;
+    }
+    if (adults + children + seniors === 0) {
+      setError(t("register.emptyHousehold"));
+      return;
+    }
     setLoading(true);
 
     try {
@@ -216,7 +227,7 @@ export default function RegisterPage() {
                 type="number"
                 min="0"
                 className="input"
-                value={adults}
+                value={Number.isNaN(adults) ? "" : adults}
                 onChange={(e) => setAdults(parseInt(e.target.value))}
                 required
               />
@@ -227,7 +238,7 @@ export default function RegisterPage() {
                 type="number"
                 min="0"
                 className="input"
-                value={children}
+                value={Number.isNaN(children) ? "" : children}
                 onChange={(e) => setChildren(parseInt(e.target.value))}
                 required
               />
@@ -238,7 +249,7 @@ export default function RegisterPage() {
                 type="number"
                 min="0"
                 className="input"
-                value={seniors}
+                value={Number.isNaN(seniors) ? "" : seniors}
                 onChange={(e) => setSeniors(parseInt(e.target.value))}
                 required
               />
