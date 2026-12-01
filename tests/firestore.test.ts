@@ -106,6 +106,24 @@ test("parallel registrations reserve normalized unique values", async () => {
   ]);
   assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
 });
+test("a shared name does not block an unrelated household", async () => {
+  const result = await finalizeProfile("namesake", "namesake@example.test", {
+    ...profile,
+    phone: "7205552222",
+    foodBankId: "namesake",
+    address: "2 Other St",
+  });
+  assert.equal(result.replayed, false);
+  await assert.rejects(
+    finalizeProfile("phone-clash", "clash@example.test", {
+      ...profile,
+      firstName: "Someone",
+      foodBankId: "clash",
+      address: "3 Other St",
+    }),
+    /duplicatePhone/,
+  );
+});
 test("ten parallel submissions and a retry create one order", async () => {
   const results = await Promise.all(
     Array.from({ length: 10 }, () => submitOrder("family", payload)),
@@ -249,12 +267,24 @@ test("admin close/reopen preserves batch ID and scheduled creation is idempotent
   assert.equal((await adminDb.collection("batches").get()).size, 1);
   const future = {
     action: "create",
+    requestId: "6f1c1d0e-4c55-4b8e-9a51-1f0c7c1a2b3d",
     pickupDate: "2099-11-07",
     scheduledOpen: "2099-11-03T10:00",
     scheduledClose: "2099-11-04T10:00",
   };
   assert.equal((await call(future)).status, 200);
   assert.equal((await call(future)).status, 200);
+  // A distinct request for the same schedule is evaluated, not silently swallowed.
+  assert.equal(
+    (
+      await call({
+        ...future,
+        requestId: "0b8e7f52-3d1a-4f6c-8e2b-5a9d4c3b2a10",
+      })
+    ).status,
+    409,
+  );
+  assert.equal((await call({ ...future, requestId: undefined })).status, 400);
   assert.equal(
     (await adminDb.doc("settings/global").get()).data()?.currentBatchId,
     "batch",

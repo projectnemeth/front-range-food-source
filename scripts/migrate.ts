@@ -1,4 +1,5 @@
 /** Dry run by default. Run with --apply only during a verified ordering pause. */
+import type { Transaction } from "firebase-admin/firestore";
 import { adminDb } from "../src/lib/firebase-admin";
 import {
   normalizedPhone,
@@ -74,10 +75,6 @@ async function main() {
       phone: normalizedPhone(data.phone || ""),
       address: normalize(data.address || ""),
       foodBankId: normalize(data.foodBankId || ""),
-      name:
-        data.firstName && data.lastName
-          ? normalize(`${data.firstName} ${data.lastName}`)
-          : "",
     };
     for (const [kind, value] of Object.entries(values))
       if (value)
@@ -153,11 +150,24 @@ async function main() {
     );
     process.exitCode = 1;
   } else if (apply) {
-    const settings = (await adminDb.doc("settings/global").get()).data();
-    if (settings?.isFormOpen !== false)
-      throw new Error("Database settings must explicitly close ordering");
+    // A scheduled batch activates on request and reopens ordering, so the pause is
+    // re-verified inside every write transaction, not only once up front.
+    const assertPaused = async (tx?: Transaction) => {
+      const ref = adminDb.doc("settings/global");
+      const settings = (await (tx ? tx.get(ref) : ref.get())).data();
+      if (settings?.isFormOpen !== false)
+        throw new Error(
+          "Database settings must explicitly close ordering; aborting migration",
+        );
+      if (settings.pendingBatchId)
+        throw new Error(
+          "A scheduled batch is pending and could reopen ordering; aborting migration",
+        );
+    };
+    await assertPaused();
     for (const [id, value] of Object.entries(batchMapping))
       await adminDb.runTransaction(async (tx) => {
+        await assertPaused(tx);
         const ref = adminDb.doc(`batches/${id}`);
         const old = await tx.get(ref);
         if (!old.exists) throw new Error("Mapped batch does not exist");
@@ -166,6 +176,7 @@ async function main() {
     // Only an explicit validated disposition can change an existing reservation. Original orders and profiles are preserved.
     for (const [path, value] of targets)
       await adminDb.runTransaction(async (tx) => {
+        await assertPaused(tx);
         const ref = adminDb.doc(path);
         const old = await tx.get(ref);
         if (old.exists) {

@@ -13,6 +13,8 @@ const schema = z.discriminatedUnion("action", [
   z
     .object({
       action: z.literal("create"),
+      // Generated once per admin form submission and reused only for its retries.
+      requestId: z.uuid(),
       pickupDate: dateSchema,
       scheduledOpen: z.string().max(30),
       scheduledClose: z.string().max(30),
@@ -101,12 +103,9 @@ export async function POST(request: Request) {
         status: future ? "SCHEDULED" : "OPEN",
         createdAt: new Date().toISOString(),
       };
-      // Stable request key makes retries of the same schedule idempotent.
-      const key = `${data.pickupDate}_${open || "MANUAL"}`.replace(
-        /[^\w-]/g,
-        "-",
-      );
-      const requestRef = adminDb.doc(`batchRequests/${key}`);
+      // Client request ID makes retries of one submission idempotent without
+      // swallowing later, distinct requests for the same date or schedule.
+      const requestRef = adminDb.doc(`batchRequests/${data.requestId}`);
       if ((await tx.get(requestRef)).exists) return;
       if (state.settings.pendingBatchId)
         throw new HttpError(409, "scheduleExists");

@@ -31,6 +31,10 @@ export default function AdminSettings() {
   const [scheduledClose, setClose] = useState("");
   const [openOffset, setOpenOffset] = useState("");
   const [closeOffset, setCloseOffset] = useState("");
+  // One ID per batch-creation submission: kept across retries, renewed after
+  // success or when the form changes so distinct requests are never merged.
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  const renewRequest = () => setRequestId(crypto.randomUUID());
   const load = useCallback(async () => {
     try {
       setSettings(await api<Settings>("/api/admin/settings"));
@@ -48,13 +52,14 @@ export default function AdminSettings() {
     const timer = setTimeout(() => void load(), 0);
     return () => clearTimeout(timer);
   }, [loading, user, profile, profileError, router, load]);
-  const save = async (body: unknown) => {
+  const save = async (body: unknown, onSuccess?: () => void) => {
     if (saving) return;
     setSaving(true);
     setSaved(false);
     setError("");
     try {
       await api("/api/admin/settings", body);
+      onSuccess?.();
       await load();
       setSaved(true);
     } catch (e) {
@@ -136,14 +141,18 @@ export default function AdminSettings() {
         className="flex flex-col gap-md"
         onSubmit={(e) => {
           e.preventDefault();
-          void save({
-            action: "create",
-            pickupDate,
-            scheduledOpen,
-            scheduledClose,
-            ...(openOffset ? { openOffset } : {}),
-            ...(closeOffset ? { closeOffset } : {}),
-          });
+          void save(
+            {
+              action: "create",
+              requestId,
+              pickupDate,
+              scheduledOpen,
+              scheduledClose,
+              ...(openOffset ? { openOffset } : {}),
+              ...(closeOffset ? { closeOffset } : {}),
+            },
+            renewRequest,
+          );
         }}
       >
         <label>
@@ -153,7 +162,10 @@ export default function AdminSettings() {
             className="input"
             required
             value={pickupDate}
-            onChange={(e) => setPickupDate(e.target.value)}
+            onChange={(e) => {
+              setPickupDate(e.target.value);
+              renewRequest();
+            }}
           />
         </label>
         <label>
@@ -162,7 +174,10 @@ export default function AdminSettings() {
             type="datetime-local"
             className="input"
             value={scheduledOpen}
-            onChange={(e) => setOpen(e.target.value)}
+            onChange={(e) => {
+              setOpen(e.target.value);
+              renewRequest();
+            }}
           />
         </label>
         <label>
@@ -171,7 +186,10 @@ export default function AdminSettings() {
             type="datetime-local"
             className="input"
             value={scheduledClose}
-            onChange={(e) => setClose(e.target.value)}
+            onChange={(e) => {
+              setClose(e.target.value);
+              renewRequest();
+            }}
           />
         </label>
         <label>
@@ -181,7 +199,10 @@ export default function AdminSettings() {
             placeholder="-06:00"
             pattern="[+-][0-9]{2}:[0-9]{2}"
             value={openOffset}
-            onChange={(e) => setOpenOffset(e.target.value)}
+            onChange={(e) => {
+              setOpenOffset(e.target.value);
+              renewRequest();
+            }}
           />
         </label>
         <label>
@@ -191,7 +212,10 @@ export default function AdminSettings() {
             placeholder="-07:00"
             pattern="[+-][0-9]{2}:[0-9]{2}"
             value={closeOffset}
-            onChange={(e) => setCloseOffset(e.target.value)}
+            onChange={(e) => {
+              setCloseOffset(e.target.value);
+              renewRequest();
+            }}
           />
         </label>
         <button className="btn btn-primary" disabled={saving || !settings}>
