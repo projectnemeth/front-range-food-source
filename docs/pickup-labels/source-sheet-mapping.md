@@ -29,6 +29,6 @@ Sorting rows preserves group identity. The submission timestamp participates in 
 
 ## Current integration status
 
-The connector can read the workbook, headers, and bounded timestamp/ID ranges. The local application now includes `Sheets.gs`, duplicate-review UI, and `config.sheet.example.json` with the verified mapping. The historical October tab is disabled in the example so it cannot accidentally become an active pickup.
+The connector can read the workbook, headers, and bounded timestamp/ID ranges. The hosted pickup app (`src/lib/pickup`) implements this mapping and the duplicate-review UI. Coordinators enable each dated tab explicitly in Check setup, so a historical tab cannot accidentally become an active pickup.
 
-This proves read access for the conversation's connected account; it does not deploy the app or grant its future Apps Script execution accounts access. No live registration import, source editing, account setup, or printing has occurred. Live Google execution and physical printer validation remain outstanding.
+This proves read access for the conversation's connected account only. The hosted app reads the workbook through its own service account, which must be shared on the workbook; see [hosted deployment](hosted-deployment.md).

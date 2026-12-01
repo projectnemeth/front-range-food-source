@@ -12,8 +12,6 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    // Standalone Apps Script tools have their own tests (see the checks workflow).
-    "tools/**",
   ]),
 ]);
 

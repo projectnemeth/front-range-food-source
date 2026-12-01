@@ -1,5 +1,7 @@
 # Phase Two coordinator setup and reviewed imports
 
+> **December 1, 2026:** pickup check-in now runs only in the hosted app at `/pickup` ([pickup check-in](pickup-labels/hosted-deployment.md)). The Google Apps Script beta has been removed. Where this document says "Apps Script" for arrival capture, printing or device access, read it as the hosted pickup app.
+
 The local coordinator screen is `/staff/fulfillment/coordinator`, linked from the dry-packing workspace. It uses the same server feature flag, which defaults off. The new screen and API do not call Google, write the original response sheet, or connect to the check-in pilot.
 
 ## Set up a separate event

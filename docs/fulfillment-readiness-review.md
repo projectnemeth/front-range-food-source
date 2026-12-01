@@ -1,5 +1,7 @@
 # Fulfillment readiness review
 
+> **December 1, 2026:** pickup check-in now runs only in the hosted app at `/pickup` ([pickup check-in](pickup-labels/hosted-deployment.md)). The Google Apps Script beta has been removed. Where this document says "Apps Script" for arrival capture, printing or device access, read it as the hosted pickup app.
+
 Reviewed November 6, 2026 against local source. Verdict: ready to begin staged implementation after the planning corrections below; not ready for live deployment. No fulfillment application code was implemented or changed by this review.
 
 ## Findings and dispositions
@@ -26,7 +28,7 @@ These are corrected design requirements, not claims that the corresponding appli
 - [Order schema](../src/lib/schemas.ts) and [submission handler](../src/lib/server/orders.ts): account-bound orders, selection arrays, and two packed flags.
 - [Admin interface](../src/app/admin/page.tsx), [order loader](../src/lib/admin-orders.ts), and [Firestore rules](../firestore.rules): direct packed updates, paginated one-time reads, and existing privilege limits.
 - [Catalog](../src/lib/catalog.ts): current category grouping requires explicit preparation-stage/storage mapping.
-- [Pickup actions](../tools/pickup-station/Code.gs) and [device authorization](../tools/pickup-station/Access.gs): separate arrival/print records, check-in-only path, recovery, walk-ups, and device credentials.
+- [Pickup check-in](pickup-labels/hosted-deployment.md) (`src/lib/pickup`): separate arrival/print records, check-in-only path, recovery, walk-ups, and device pairing.
 - [Source mapping](pickup-labels/source-sheet-mapping.md): identity mapping is documented; complete food mapping is not.
 - [Deployment notes](deployment.md): production baseline/cutover validation remains distinct from local implementation.
 

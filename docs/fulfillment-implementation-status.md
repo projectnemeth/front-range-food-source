@@ -1,5 +1,7 @@
 # Phase Two fulfillment implementation status
 
+> **December 1, 2026:** pickup check-in now runs only in the hosted app at `/pickup` ([pickup check-in](pickup-labels/hosted-deployment.md)). The Google Apps Script beta has been removed. Where this document says "Apps Script" for arrival capture, printing or device access, read it as the hosted pickup app.
+
 Updated November 19, 2026. Twelfth development slice: reviewed selection removal with stock and audit accounting. Google metadata, headers, and a small selection of noncontact request cells were inspected read-only. No live import, deployment, or pilot integration occurred.
 
 ## Latest packing-quantity milestone

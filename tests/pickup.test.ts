@@ -76,13 +76,11 @@ test("source refresh preserves arrival/history while changed duplicate sets inva
   assert.equal(changed.reviewRequired, true);
   assert.equal(changed.revision, r.revision + 1);
 });
-test("hosted label renderer matches pilot output including small labels, accents and injection text", () => {
-  const context = vm.createContext({});
-  vm.runInContext(
-    readFileSync("tools/pickup-station/Code.gs", "utf8"),
-    context,
-  );
-  const pilot = context.renderZpl_ as typeof renderZpl_;
+test("label renderer output is unchanged for small labels, accents and injection text", () => {
+  // Reference ZPL captured from the verified pilot renderer before it was retired.
+  const expected = JSON.parse(
+    readFileSync("tests/fixtures/pickup-labels.json", "utf8"),
+  ) as Record<string, string>;
   for (const dpi of [203, 300] as const)
     for (const widthIn of [2.25, 3])
       for (const line of ["blue", "orange"] as const) {
@@ -96,14 +94,21 @@ test("hosted label renderer matches pilot output including small labels, accents
           },
           p = { id: 12, dpi, widthIn, heightIn: widthIn === 3 ? 2 : 1.25 },
           arrival = { number: "007", line, vehicle: "Silver van" };
-        assert.equal(renderZpl_(r, p, 3, arrival), pilot(r, p, 3, arrival));
+        assert.equal(
+          renderZpl_(r, p, 3, arrival),
+          expected[`${dpi}-${widthIn}-${line}`],
+        );
       }
 });
-test("hosted HTML uses same-origin API and server cookies, with no Google bridge or iframe", () => {
+test("staff HTML uses the same-origin API and cookie pairing, with no Google bridge or stored token", () => {
   const html = hostedHtml(false);
-  assert.ok(!html.includes("google.script.run"));
-  assert.ok(html.includes("credentials:'same-origin'"));
-  assert.ok(html.includes('bootstrap.paired ? "hosted-cookie"'));
+  assert.ok(!html.includes("google"));
+  assert.ok(
+    !/localStorage\.\w+\(\s*deviceStorageKey|frfs_device_access/.test(html),
+  );
+  assert.match(html, /credentials: ["']same-origin["']/);
+  assert.ok(html.includes("paired = !!bootstrap.paired"));
+  assert.ok(html.includes("FrfsOutbox"));
   assert.ok(html.includes('maxlength="6"'));
   assert.ok(html.includes(BUILD));
   for (const script of html.matchAll(/<script>([\s\S]*?)<\/script>/g))

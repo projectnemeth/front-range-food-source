@@ -1,5 +1,7 @@
 # Phase Two dry packing workspace
 
+> **December 1, 2026:** pickup check-in now runs only in the hosted app at `/pickup` ([pickup check-in](pickup-labels/hosted-deployment.md)). The Google Apps Script beta has been removed. Where this document says "Apps Script" for arrival capture, printing or device access, read it as the hosted pickup app.
+
 The new route is `/staff/fulfillment`. It is disabled unless the server environment contains `FULFILLMENT_PHASE_TWO_ENABLED=true`. The default is disabled. No link was added to the customer app or pickup-label pilot.
 
 Enabling the server flag alone does not release an event. Every request also requires a verified Firebase Auth ID token, an enabled/open `fulfillmentEvents` record, and an active event staff grant with role `packer` or `coordinator`. Staff accounts do not need a food-client profile. No role, grant, event, or source configuration is created automatically by this screen.

@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/pickup": [
-      "./tools/pickup-station/Index.html",
+      "./src/lib/pickup/staff-ui.html",
       "./public/pickup-outbox.js",
     ],
   },

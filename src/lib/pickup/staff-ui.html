@@ -229,12 +229,6 @@
         background: #ffebdb;
         color: #713d15;
       }
-      .demo {
-        background: #fff0d0;
-        color: #674711;
-        padding: 12px 22px;
-        text-align: center;
-      }
       .job {
         border-top: 1px solid #d6dfd1;
         margin-top: 18px;
@@ -358,11 +352,6 @@
       .filters {
         max-width: 230px;
         margin-bottom: 15px;
-      }
-      .demoControls {
-        max-width: 420px;
-        margin: 12px auto 0;
-        text-align: left;
       }
       .freshness {
         margin-top: 8px;
@@ -576,23 +565,6 @@
     </style>
   </head>
   <body data-coordinator="false">
-    <div id="demo" class="demo" hidden>
-      DEMO · Fictional registrations. No printer connected. Changes reset on
-      reload.
-      <div class="demoControls">
-        <label for="demoOutcome">Rehearse the next print result</label
-        ><select id="demoOutcome">
-          <option value="Submitted">Normal submission</option>
-          <option value="Failed">Printer service rejects request</option>
-          <option value="Outcome unknown">
-            Connection times out — outcome unknown
-          </option>
-          <option value="offline">
-            Accepted, but the print computer is offline
-          </option>
-        </select>
-      </div>
-    </div>
     <header>
       <div>
         <strong>Front Range Food Source</strong><small>Pickup station</small>
@@ -607,7 +579,7 @@
     >
       <h1>Set up this church iPad</h1>
       <p>
-        A coordinator supplies a 4-digit setup PIN. After setup, volunteers can
+        A coordinator supplies a 6-digit setup PIN. After setup, volunteers can
         check in households without signing in.
       </p>
       <label for="deviceCode">Setup PIN</label
@@ -615,10 +587,10 @@
         id="deviceCode"
         inputmode="numeric"
         pattern="[0-9]*"
-        maxlength="4"
+        maxlength="6"
         autocomplete="one-time-code"
         spellcheck="false"
-        placeholder="4-digit PIN"
+        placeholder="6-digit PIN"
         style="font-size: 30px; letter-spacing: 10px; max-width: 220px"
       />
       <button id="enroll" class="primary" style="margin-top: 14px">
@@ -678,6 +650,9 @@
         <button id="addWalkIn" class="walkInButton">+ Pre-Packed Pickup</button>
       </div>
       <div class="notice" id="emptyEvent" hidden></div>
+      <p class="small">
+        <a href="/pickup/manage">Coordinator sign-in and access management</a>
+      </p>
       <div class="small muted" id="syncTime"></div>
       <div class="small muted freshness" id="freshness" role="status"></div>
       <div class="stats">
@@ -736,14 +711,14 @@
             <details>
               <summary>Attendance history in Google Sheets</summary>
               <p class="small">
-                Creates or updates an FRFS Attendance tab in the original
-                response workbook. Original response columns stay intact.
-                Expected means no recorded check-in yet.
+                Updates attendance columns on the matching dated tabs in the
+                original response workbook. Original response columns stay
+                intact. Expected means no recorded check-in yet.
               </p>
               <div class="actions">
                 <button id="attendanceNow">Sync attendance now</button
                 ><button id="attendanceAuto">
-                  Enable five-minute attendance sync
+                  Enable automatic attendance sync
                 </button>
               </div>
               <p id="attendanceInfo" role="status"></p>
@@ -752,7 +727,7 @@
               <summary>Church iPad access</summary>
               <p class="small">
                 Authorize each church iPad once. Keep these codes private. Codes
-                expire after 15 minutes and work once.
+                expire after 10 minutes and work once.
               </p>
               <label for="newDeviceLabel">Device name</label
               ><input
@@ -793,7 +768,6 @@
     <p id="buildInfo" class="small muted buildInfo" role="status"></p>
     <script>
       const $ = (id) => document.getElementById(id);
-      const demo = !(window.google && google.script && google.script.run);
       let records = [],
         current = null,
         selected = new Set(),
@@ -804,14 +778,12 @@
         detailId = null;
       const tokens = new Map();
       let setupSnapshot = null;
-      let authMode = "google",
-        deviceToken = null,
-        demoPaired = false;
+      // Pairing is an HttpOnly cookie; the page only knows whether the server accepted it.
+      let paired = false;
       const coordinatorMode =
         document.body?.getAttribute("data-coordinator") === "true";
-      const deviceStorageKey = "frfs_device_access_v1";
-      // Must match getBuild() in Code.gs. package.py refuses to build if they differ.
-      const clientBuild = "2026-12-01.1";
+      // The server substitutes its build stamp on every page load.
+      const clientBuild = "hosted-2026-12-01.1";
       // Each iPad remembers its own car line; volunteers switch it only when they change lines.
       const lineStorageKey = "frfs_car_line_v1";
       const arrivalDrafts = new Map();
@@ -835,55 +807,6 @@
         if (["blue", "orange"].includes(savedLine)) carLine = savedLine;
       } catch (_) {}
       let readSeq = 0;
-      const demoEvent = { id: "demo-event", label: "Sample pickup event" };
-      const demoRecords = [
-        ["Maria Garcia", "(303) 555-0142", 5],
-        ["James Thompson", "(720) 555-0118", 3],
-        ["Amina Hassan", "(303) 555-0163", 6],
-        ["David Martinez", "(720) 555-0194", 2],
-        ["Elena Rodríguez", "(303) 555-0127", 4],
-        ["Maria Garcia", "(720) 555-0185", 2],
-      ].map((x, i) => ({
-        id: "demo-" + i,
-        eventId: "demo-event",
-        name: x[0],
-        phone: x[1],
-        phoneSearch: x[1].replace(/\D/g, ""),
-        householdSize: x[2],
-        revision: 1,
-        errors: [],
-        jobs: [],
-        lastJob: null,
-      }));
-      // Fictional repeated-ID example; never derived from the live response sheet.
-      Object.assign(demoRecords[5], {
-        externalId: "DEMO-106",
-        reviewRequired: true,
-        groupKey: "demo-group",
-        errors: ["Repeated ID# needs coordinator review."],
-        duplicateCandidates: [
-          {
-            key: "demo-candidate-1",
-            name: "Maria Garcia",
-            phone: "(720) 555-0185",
-            phoneSearch: "7205550185",
-            householdSize: 2,
-            submittedAt: "Sample submission 1",
-            sourceRow: 7,
-            errors: [],
-          },
-          {
-            key: "demo-candidate-2",
-            name: "Maria Garcia",
-            phone: "(720) 555-0185",
-            phoneSearch: "7205550185",
-            householdSize: 3,
-            submittedAt: "Sample submission 2",
-            sourceRow: 8,
-            errors: [],
-          },
-        ],
-      });
       function uid() {
         return crypto.randomUUID
           ? crypto.randomUUID()
@@ -917,367 +840,205 @@
         $("detail").replaceChildren();
         settings = null;
       }
-      function storedDeviceToken() {
-        let token = null;
+      async function rawPickupApi(method, ...args) {
+        const response = await fetch("/api/pickup", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ method, args }),
+          cache: "no-store",
+          signal: AbortSignal.timeout(15000),
+        });
+        let value;
         try {
-          token = localStorage.getItem(deviceStorageKey);
-        } catch (_) {}
-        // Session storage can recover a reload in this tab if persistent storage fails.
-        try {
-          token = token || sessionStorage.getItem(deviceStorageKey);
-        } catch (_) {}
-        if (token) rememberDeviceToken(token);
-        return token;
+          value = JSON.parse(await response.text());
+        } catch (_) {
+          const error = new Error(
+            "The pickup service returned an empty or unexpected response (HTTP " +
+              response.status +
+              "). Check /api/pickup/health and reload to retry.",
+          );
+          error.status = response.status >= 400 ? response.status : 502;
+          throw error;
+        }
+        if (!response.ok) {
+          if (String(value.error).includes("DEVICE_ACCESS_REQUIRED")) {
+            paired = false;
+            showDeviceGate("This iPad needs a new coordinator pairing PIN.");
+          }
+          const error = new Error(
+            value.error || "Could not reach the pickup service.",
+          );
+          error.status = response.status;
+          throw error;
+        }
+        return value;
       }
-      function rememberDeviceToken(token) {
-        if (demo) return true;
-        let persistent = false;
-        try {
-          localStorage.setItem(deviceStorageKey, token);
-          persistent = localStorage.getItem(deviceStorageKey) === token;
-        } catch (_) {}
-        try {
-          sessionStorage.setItem(deviceStorageKey, token);
-        } catch (_) {}
-        return persistent;
-      }
-      function forgetDeviceToken() {
-        deviceToken = null;
-        try {
-          localStorage.removeItem(deviceStorageKey);
-        } catch (_) {}
-        try {
-          sessionStorage.removeItem(deviceStorageKey);
-        } catch (_) {}
-      }
-      function demoStatus() {
-        const value = $("demoOutcome").value;
-        return value === "offline" ? "Submitted" : value || "Submitted";
-      }
-      function api(method, ...args) {
-        if (!demo)
-          return new Promise((resolve, reject) => {
-            const failure = (error) => {
-              if (String(error.message).includes("DEVICE_ACCESS_REQUIRED")) {
-                forgetDeviceToken();
-                showDeviceGate(
-                  "This iPad needs a new setup PIN from a coordinator. Its access may have expired or been revoked.",
-                );
-              }
-              reject(error);
-            };
-            const runner = google.script.run
-              .withSuccessHandler(resolve)
-              .withFailureHandler(failure);
-            if (
-              authMode === "devices" &&
-              !coordinatorMode &&
-              !["getBootstrap", "enrollDevice", "getBuild"].includes(method)
-            )
-              runner.staffCall(deviceToken, method, args);
-            else runner[method](...args);
-          });
-        return new Promise((resolve, reject) =>
-          setTimeout(() => {
-            try {
-              if (method === "getBootstrap")
-                return resolve({ authMode: "google" });
-              if (method === "getBuild") return resolve(clientBuild);
-              if (method === "enrollDevice") {
-                if (String(args[0]).replace(/\s/g, "") !== "1234")
-                  throw new Error("For this fictional demo, use PIN 1234.");
-                demoPaired = true;
-                return resolve({
-                  token: "b".repeat(64),
-                  label: "Demo car-line iPad",
-                  expiresAt: new Date(
-                    Date.now() + 180 * 86400000,
-                  ).toISOString(),
-                });
-              }
-              if (method === "createDeviceEnrollment")
-                return resolve({
-                  code: "1234",
-                  label: args[0].label,
-                  expiresAt: new Date(Date.now() + 900000).toISOString(),
-                });
-              if (method === "listDeviceAccess")
-                return resolve(
-                  demoPaired
-                    ? [
-                        {
-                          id: "demo-device",
-                          label: "Demo car-line iPad",
-                          createdAt: new Date().toISOString(),
-                          expiresAt: new Date(
-                            Date.now() + 180 * 86400000,
-                          ).toISOString(),
-                          revokedAt: null,
-                        },
-                      ]
-                    : [],
-                );
-              if (method === "revokeDevice") {
-                demoPaired = false;
-                return resolve({
-                  id: "demo-device",
-                  revokedAt: new Date().toISOString(),
-                });
-              }
-              if (method === "getStation")
-                return resolve({
-                  actor: "demo@example.test",
-                  admin: !demoPaired,
-                  deviceLabel: demoPaired ? "Demo car-line iPad" : null,
-                  configured: true,
-                  station: "Packing station · demo",
-                  events: [demoEvent],
-                  lastSync: new Date().toISOString(),
-                });
-              if (method === "getSetupChecklist")
-                return resolve({
-                  configVersion: "demo-version",
-                  checks: [
-                    {
-                      key: "storage",
-                      label: "Working spreadsheet",
-                      ok: true,
-                      detail: "Fictional demo storage.",
-                    },
-                    {
-                      key: "source",
-                      label: "Response sheet",
-                      ok: true,
-                      detail: "Fictional source tab.",
-                    },
-                    {
-                      key: "event",
-                      label: "Pickup event",
-                      ok: true,
-                      detail: demoEvent.label,
-                    },
-                    {
-                      key: "printer",
-                      label: "Print configuration",
-                      ok: false,
-                      detail: "Demo only. No printer connection is made.",
-                    },
-                  ],
-                  tabs: [{ sheetId: 101, title: "Sample pickup tab" }],
-                  events: [{ ...demoEvent, sourceSheetId: 101, enabled: true }],
-                });
-              if (method === "configurePickupEvent") {
-                demoEvent.label = args[0].label;
-                return resolve({
-                  eventId: demoEvent.id,
-                  message:
-                    "Demo event label saved. Nothing was imported or printed.",
-                });
-              }
-              if (method === "previewSheetImport")
-                return resolve([
-                  {
-                    eventLabel: demoEvent.label,
-                    tabTitle: "Sample pickup tab",
-                    sourceRows: 7,
-                    lastListRow: 8,
-                    ignoredAfterList: 1,
-                    households: 6,
-                    duplicateGroups: 1,
-                  },
-                ]);
-              if (method === "setupStation")
-                return resolve("Demo storage already initialized.");
-              if (method === "checkPrintStatus") {
-                const r = demoRecords.find((x) =>
-                  x.jobs.some((j) => j.id === args[0]),
-                );
-                const j = r.jobs.find((x) => x.id === args[0]);
-                j.providerState =
-                  $("demoOutcome").value === "Failed"
-                    ? "error"
-                    : ["Outcome unknown", "offline"].includes(
-                          $("demoOutcome").value,
-                        )
-                      ? "new"
-                      : "done";
-                j.providerCheckedAt = new Date().toISOString();
-                return resolve({
-                  job: j,
-                  message: "Demo service status updated.",
-                });
-              }
-              if (method === "listRegistrations")
-                return resolve(JSON.parse(JSON.stringify(demoRecords)));
-              if (method === "syncResponses")
-                return resolve({
-                  imported: 6,
-                  unassigned: 0,
-                  needsReview: demoRecords.filter((r) => r.errors.length)
-                    .length,
-                });
-              if (method === "resolveDuplicate") {
-                const q = args[0],
-                  r = demoRecords.find((x) => x.id === q.id);
-                if (q.revision !== r.revision || q.groupKey !== r.groupKey)
-                  throw new Error("Responses changed. Refresh first.");
-                if (!q.reason || q.reason.trim().length < 5)
-                  throw new Error("Explain the selection.");
-                const candidate = r.duplicateCandidates.find(
-                  (c) => c.key === q.candidateKey,
-                );
-                if (!candidate) throw new Error("Select a response.");
-                Object.assign(r, {
-                  name: candidate.name,
-                  phone: candidate.phone,
-                  phoneSearch: candidate.phoneSearch,
-                  householdSize: candidate.householdSize,
-                  reviewRequired: false,
-                  errors: [],
-                  revision: r.revision + 1,
-                  duplicateReview: {
-                    reason: q.reason,
-                    candidateKey: q.candidateKey,
-                  },
-                });
-                return resolve({
-                  message: "Response selected. Nothing was printed.",
-                });
-              }
-              if (
-                ["syncAttendanceToSource", "installAttendanceSync"].includes(
-                  method,
-                )
-              )
-                return resolve({
-                  message:
-                    "DEMO: attendance export simulated; no spreadsheet was changed.",
-                });
-              if (method === "addWalkIn") {
-                const q = args[0];
-                let r = demoRecords.find((x) => x.walkInToken === q.token);
-                if (!r) {
-                  if (!String(q.name || "").trim())
-                    throw new Error("Name must contain 1–100 characters.");
-                  r = {
-                    id: "demo-walkin-" + demoRecords.length,
-                    eventId: demoEvent.id,
-                    name: q.name.trim(),
-                    phone: q.phone || "No phone",
-                    phoneSearch: String(q.phone || "").replace(/\D/g, ""),
-                    householdSize: q.householdSize,
-                    revision: 1,
-                    errors: [],
-                    jobs: [],
-                    lastJob: null,
-                    walkIn: true,
-                    prepackedReason: q.prepackedReason || "walkUp",
-                    previousNoShow: q.prepackedReason === "noShow",
-                    pickupType: "prepacked",
-                    walkInToken: q.token,
-                  };
-                  demoRecords.push(r);
-                }
-                api("requestAction", {
-                  id: r.id,
-                  revision: 1,
-                  action: q.print === false ? "checkinOnly" : "checkin",
-                  copies: q.copies,
-                  token: q.token + "-arrive",
-                  arrival: q.arrival,
-                }).then(
-                  (res) => resolve(Object.assign({ id: r.id }, res)),
-                  reject,
-                );
-                return;
-              }
-              if (method === "requestAction") {
-                const q = args[0],
-                  r = demoRecords.find((x) => x.id === q.id);
-                if (r.reviewRequired)
-                  throw new Error(
-                    "Coordinator review required before check-in or printing.",
-                  );
-                if (
-                  ["checkin", "checkinOnly"].includes(q.action) &&
-                  r.checkedInAt
-                )
-                  return resolve({
-                    reused: true,
-                    job: r.lastJob,
-                    arrival: r.arrival,
-                  });
-                if (
-                  q.action === "advance" &&
-                  r.jobs.some((j) => j.action === "advance")
-                )
-                  return resolve({ reused: true, job: r.lastJob });
-                if (q.action === "checkin" || q.action === "checkinOnly") {
-                  if (
-                    !q.arrival ||
-                    !/^\d{3}$/.test(q.arrival.number) ||
-                    !["blue", "orange"].includes(q.arrival.line)
-                  )
-                    throw new Error(
-                      "Choose this iPad’s car line and enter the 3-digit number before checking in.",
-                    );
-                  if (q.prepackedReason) {
-                    r.prepackedReason = q.prepackedReason;
-                    r.previousNoShow = q.prepackedReason === "noShow";
-                    r.pickupType = "prepacked";
-                  }
-                  r.checkedInAt = new Date().toISOString();
-                  r.arrival = q.arrival;
-                }
-                if (q.action === "reprint" && q.arrival && r.checkedInAt)
-                  r.arrival = q.arrival;
-                if (q.action === "checkinOnly")
-                  return resolve({ job: null, arrival: r.arrival });
-                const j = {
-                  id: uid(),
-                  providerId:
-                    1001 + demoRecords.reduce((n, r) => n + r.jobs.length, 0),
-                  status: demoStatus(),
-                  action: q.action,
-                  revision: r.revision,
-                  copies: q.copies,
-                  createdAt: new Date().toISOString(),
-                  reason: q.reason,
-                  arrival:
-                    q.action === "advance"
-                      ? null
-                      : r.checkedInAt
-                        ? r.arrival
-                        : null,
-                };
-                r.jobs.unshift(j);
-                r.lastJob = j;
-                if (q.action === "checkin") r.arrivalJobId = j.id;
-                return resolve({ job: j, arrival: r.arrival || null });
-              }
-              if (method === "resumePrint") {
-                const r = demoRecords.find((x) =>
-                  x.jobs.some((j) => j.id === args[0]),
-                );
-                const j = r.jobs.find((j) => j.id === args[0]);
-                if (j.status === "Prepared") j.status = demoStatus();
-                return resolve(j);
-              }
-              if (method === "confirmPrinted") {
-                const r = demoRecords.find((x) =>
-                  x.jobs.some((j) => j.id === args[0]),
-                );
-                const j = r.jobs.find((j) => j.id === args[0]);
-                j.status = "Confirmed by staff";
-                return resolve(j);
-              }
-              reject(new Error("Unknown demo method"));
-            } catch (e) {
-              reject(e);
-            }
-          }, 200),
+
+      let pendingCheckins = [],
+        pendingStorageError = "";
+      function pendingCheckin(id) {
+        return pendingCheckins.find(
+          (e) => e.method === "requestAction" && e.request.id === id,
         );
       }
+      const outbox = FrfsOutbox.create({
+        send: (method, request) => rawPickupApi(method, request),
+        changed(state) {
+          pendingCheckins = state.entries;
+          pendingStorageError = state.storageError;
+          renderOutbox(state.owner);
+        },
+        delivered(entry, result) {
+          watchPrint(result.job, entry.name);
+          if (!busy) quietRefresh();
+        },
+      });
+      function renderOutbox(owner) {
+        let box = $("outbox");
+        if (!box) {
+          box = el("section", undefined, "notice");
+          box.id = "outbox";
+          box.setAttribute("aria-live", "polite");
+          $("staffApp").prepend(box);
+        }
+        box.replaceChildren();
+        box.hidden = !pendingCheckins.length && !pendingStorageError;
+        if (pendingStorageError)
+          box.append(el("p", pendingStorageError, "error"));
+        if (!pendingCheckins.length) return;
+        box.append(
+          el(
+            "strong",
+            pendingCheckins.length +
+              " check-in(s) saved on this iPad—waiting to sync",
+          ),
+        );
+        box.append(
+          el(
+            "p",
+            "These are not confirmed at the packing station. Labels cannot print while this iPad is disconnected. Keep this app open; do not clear browser data.",
+          ),
+        );
+        for (const entry of pendingCheckins) {
+          const row = el("div");
+          row.append(
+            el(
+              "p",
+              entry.name +
+                " · " +
+                entry.eventLabel +
+                " · #" +
+                entry.request.arrival.number +
+                " · " +
+                entry.request.arrival.line +
+                " line",
+            ),
+          );
+          if (entry.owner !== owner)
+            row.append(
+              el(
+                "p",
+                "Different iPad authorization. Ask a coordinator to reconcile this saved request.",
+              ),
+            );
+          else if (entry.state === "review") {
+            row.append(el("p", entry.error));
+            const retry = el("button", "Review & retry " + entry.name);
+            retry.onclick = async () => {
+              try {
+                let review = {},
+                  details = entry.name;
+                if (entry.method === "requestAction") {
+                  const latest = await rawPickupApi(
+                    "listRegistrations",
+                    entry.eventId,
+                  );
+                  const household = latest.find(
+                    (r) => r.id === entry.request.id,
+                  );
+                  if (!household)
+                    throw new Error(
+                      "This registration is no longer available. Ask a coordinator to reconcile the saved check-in.",
+                    );
+                  if (
+                    !household.checkedInAt &&
+                    (household.reviewRequired ||
+                      (entry.request.action === "checkin" &&
+                        household.errors.length))
+                  )
+                    throw new Error(
+                      "A coordinator must resolve the current registration issues before this check-in can be retried.",
+                    );
+                  review.revision = household.revision;
+                  details =
+                    household.name +
+                    " · " +
+                    household.phone +
+                    " · " +
+                    household.householdSize +
+                    " people";
+                }
+                if (
+                  !confirm(
+                    "Review current registration: " +
+                      details +
+                      ". Pickup: " +
+                      entry.eventLabel +
+                      ", car #" +
+                      entry.request.arrival.number +
+                      ", " +
+                      entry.request.arrival.line +
+                      " line. Confirm these details and that the household still needs check-in. Ask packing staff about any existing label. Retry the saved request?",
+                  )
+                )
+                  return;
+                await outbox.retry(entry.token, review);
+                await quietRefresh();
+              } catch (e) {
+                note(e.message, true);
+              }
+            };
+            row.append(retry);
+          } else
+            row.append(
+              el("p", entry.error || "Waiting for a server confirmation."),
+            );
+          box.append(row);
+        }
+      }
+      async function api(method, ...args) {
+        if (
+          method === "addWalkIn" ||
+          (method === "requestAction" &&
+            ["checkin", "checkinOnly"].includes(args[0].action))
+        ) {
+          const request = args[0],
+            event = settings.events.find((e) => e.id === $("event").value);
+          return outbox.submit(method, request, {
+            eventId: request.eventId || event.id,
+            eventLabel: event.label,
+            name:
+              method === "addWalkIn"
+                ? request.name
+                : records.find((r) => r.id === request.id)?.name || "Household",
+          });
+        }
+        const value = await rawPickupApi(method, ...args);
+        if (method === "getStation") await outbox.bind(value.actor);
+        return value;
+      }
+      async function reconnectCheckins() {
+        if (!settings || document.hidden || navigator.onLine === false) return;
+        try {
+          await outbox.flush();
+        } catch (e) {
+          note(e.message, true);
+        }
+      }
+      window.addEventListener("online", reconnectCheckins);
+      document.addEventListener("visibilitychange", reconnectCheckins);
+      setInterval(reconnectCheckins, 15000);
       function fold(text) {
         return String(text || "")
           .normalize("NFD")
@@ -1297,8 +1058,8 @@
       }
       // Automatic follow-up after labels are sent. With no packing screen, the volunteer's
       // iPad is the only place a stalled print can surface. Status checks never resend.
-      const printWatchDelays = demo ? [3000, 8000] : [15000, 40000];
-      const stuckAfterMs = demo ? 5000 : 30000;
+      const printWatchDelays = [15000, 40000];
+      const stuckAfterMs = 30000;
       const printAlerts = new Map();
       const watchedJobs = new Set();
       function stuckWaiting(j) {
@@ -1569,7 +1330,7 @@
           clientBuild +
           ", server " +
           (serverBuild || "older than " + clientBuild) +
-          ". Copy Code.gs and Index.html into Apps Script again, save, then deploy a New version of both deployments.";
+          ". Reload this page to load the current version.";
       }
       function lineName(line) {
         return line === "orange" ? "Orange" : line === "blue" ? "Blue" : "";
@@ -1896,20 +1657,22 @@
             "primary" + (carLine ? " line-" + carLine : ""),
           ),
           cancel = el("button", "Cancel", "secondary");
-        add.onclick = submitWalkIn;
+        add.onclick = () => submitWalkIn();
         cancel.onclick = () => {
           walkInDraft = null;
           arrivalDrafts.delete(WALKIN);
           current = null;
           render();
         };
-        actions.append(add, cancel);
+        const recordOnly = el("button", "Record box given (no label)");
+        recordOnly.onclick = () => submitWalkIn(false);
+        actions.append(add, recordOnly, cancel);
         const preview = el("div", undefined, "label");
         preview.id = "labelPreview";
         fillPreview(preview, walkInRecord());
         box.append(label, copies, actions, preview);
       }
-      async function submitWalkIn() {
+      async function submitWalkIn(print = true) {
         if (busy || !walkInDraft) return;
         const d = draftFor({ id: WALKIN }),
           name = walkInDraft.name.trim();
@@ -1959,7 +1722,7 @@
           prepackedReason: walkInDraft.prepackedReason,
           copies: Number($("copies").value),
           token: walkInDraft.token,
-          print: true,
+          print,
           arrival: {
             number: d.number,
             line: carLine,
@@ -1971,6 +1734,14 @@
         note("Adding Pre-Packed Pickup and sending labels…");
         try {
           const result = await api("addWalkIn", request);
+          if (result.queued) {
+            walkInDraft = null;
+            arrivalDrafts.delete(WALKIN);
+            current = null;
+            render();
+            note(result.message, true);
+            return;
+          }
           saved = true;
           watchPrint(result.job, name);
           walkInDraft = null;
@@ -2039,19 +1810,21 @@
             button.append(
               el(
                 "span",
-                (r.errors.length
-                  ? "Needs review"
-                  : r.checkedInAt
-                    ? "Arrived" +
-                      (r.arrival
-                        ? " · #" +
-                          r.arrival.number +
-                          " · " +
-                          lineName(r.arrival.line)
-                        : "")
-                    : r.lastJob
-                      ? "Labels prepared · not arrived"
-                      : "Expected") + historyStatus(r),
+                (pendingCheckin(r.id)
+                  ? "Waiting to sync"
+                  : r.errors.length
+                    ? "Needs review"
+                    : r.checkedInAt
+                      ? "Arrived" +
+                        (r.arrival
+                          ? " · #" +
+                            r.arrival.number +
+                            " · " +
+                            lineName(r.arrival.line)
+                          : "")
+                      : r.lastJob
+                        ? "Labels prepared · not arrived"
+                        : "Expected") + historyStatus(r),
                 "status" + (r.errors.length ? " warn" : ""),
               ),
             );
@@ -2176,6 +1949,16 @@
               el("p", "Last decision: " + r.duplicateReview.reason, "small"),
             );
           box.append(review);
+        }
+        if (pendingCheckin(r.id)) {
+          box.append(
+            el(
+              "p",
+              "Saved on this iPad—waiting to sync. Arrival and labels are not confirmed. See the pending check-ins above.",
+              "notice",
+            ),
+          );
+          return;
         }
         if (r.reviewRequired) return;
         if (r.lastJob && r.lastJob.revision !== r.revision)
@@ -2417,6 +2200,15 @@
         );
         try {
           const result = await api("requestAction", request);
+          if (result.queued) {
+            tokens.delete(key);
+            arrivalDrafts.delete(r.id);
+            $("search").value = "";
+            current = null;
+            render();
+            note(result.message, true);
+            return;
+          }
           tokens.delete(key);
           saved = true;
           watchPrint(result.job, r.name);
@@ -2526,24 +2318,6 @@
             ),
           ),
         );
-        if (setupSnapshot.checks.some((c) => c.key === "storage" && !c.ok)) {
-          const initialize = el("button", "Initialize working storage");
-          initialize.onclick = async () => {
-            if (busy) return;
-            setBusy(true);
-            try {
-              await api("setupStation");
-              setupSnapshot = await api("getSetupChecklist");
-              renderSetup();
-              note("Working storage initialized. Source sheet unchanged.");
-            } catch (e) {
-              note(e.message, true);
-            } finally {
-              setBusy(false);
-            }
-          };
-          box.append(initialize);
-        }
         if (!setupSnapshot.tabs.length) return;
         box.append(
           el(
@@ -2821,15 +2595,11 @@
         $("deviceMessage").textContent = "Authorizing this iPad…";
         try {
           const result = await api("enrollDevice", $("deviceCode").value);
-          deviceToken = result.token;
-          const saved = rememberDeviceToken(result.token);
+          paired = true;
           $("deviceCode").value = "";
           await loadApplication();
           note(
-            saved
-              ? "This iPad is authorized. Access renews with use; keep opening this same staff link in this browser."
-              : "This browser could not save its authorization. Access works only in this open page; ask the coordinator to test browser storage before pickup.",
-            !saved,
+            "This iPad is authorized. Access renews with use; keep opening this same staff link in this browser.",
           );
         } catch (e) {
           $("deviceMessage").textContent = e.message;
@@ -2895,7 +2665,7 @@
             result.code +
             " — works once, expires " +
             new Date(result.expiresAt).toLocaleTimeString() +
-            ". Five wrong tries cancel it.";
+            ". Pairing attempts are rate limited.";
         } catch (e) {
           note(e.message, true);
         } finally {
@@ -2921,7 +2691,7 @@
           if (
             busy ||
             !confirm(
-              "Write attendance history to the FRFS Attendance tab in the original response workbook?",
+              "Update the FRFS attendance columns on the matching dated pickup tabs? Original Form answers stay intact.",
             )
           )
             return;
@@ -2966,13 +2736,13 @@
       };
       window.addEventListener("offline", () =>
         note(
-          "Connection lost. Check-in cannot be saved until you reconnect. Refresh before retrying.",
+          "Connection lost. New check-ins will be saved on this iPad and sent after reconnecting. No labels can print until then.",
           true,
         ),
       );
       window.addEventListener("online", () =>
         note(
-          "Connection restored. Refresh the list to check saved arrivals before retrying.",
+          "Connection restored. Sending saved check-ins; check the pending list for anything needing review.",
         ),
       );
       setInterval(() => {
@@ -3008,42 +2778,37 @@
             "Print service is not configured. A coordinator must finish printer setup.",
             true,
           );
-        if (settings.events.length) await refresh();
-        else note("A coordinator must configure a pickup event.", true);
+        if (settings.events.length) {
+          await refresh();
+          reconnectCheckins();
+        } else note("A coordinator must configure a pickup event.", true);
       }
       const stationReady = (async () => {
         setBusy(true);
-        $("demo").hidden = !demo;
         try {
           const bootstrap = await api("getBootstrap");
-          authMode = bootstrap.authMode;
           api("getBuild").then(renderBuild, () => renderBuild(null));
-          if (authMode === "devices" && !coordinatorMode) {
-            deviceToken = storedDeviceToken();
-            if (!deviceToken) {
-              showDeviceGate(
-                "This browser has no saved iPad authorization. Open the same saved staff link in the same browser, outside Private Browsing, or ask for a new setup PIN.",
-              );
-              return;
-            }
+          paired = !!bootstrap.paired;
+          if (!paired && !coordinatorMode) {
+            showDeviceGate(
+              "This browser has no saved iPad authorization. Open the same saved staff link in the same browser, outside Private Browsing, or ask for a new setup PIN.",
+            );
+            return;
           }
           await loadApplication();
         } catch (e) {
-          if (authMode === "devices" && !coordinatorMode) {
-            if (!deviceToken) showDeviceGate(e.message);
-            else {
-              $("deviceGate").hidden = true;
-              $("staffApp").hidden = false;
-              $("adminTools").hidden = true;
-              note(
-                "Could not reconnect. This iPad's saved authorization has been kept. Reload to retry; you do not need a new PIN for a connection error. " +
-                  e.message,
-                true,
-              );
-            }
-          } else {
+          if (!coordinatorMode && !paired) showDeviceGate(e.message);
+          else {
+            $("deviceGate").hidden = true;
             $("staffApp").hidden = false;
-            note(e.message, true);
+            if (!coordinatorMode) $("adminTools").hidden = true;
+            note(
+              (coordinatorMode
+                ? "Could not connect. "
+                : "Could not reconnect. This iPad's saved authorization has been kept. Reload to retry; you do not need a new PIN for a connection error. ") +
+                e.message,
+              true,
+            );
           }
         } finally {
           setBusy(false);

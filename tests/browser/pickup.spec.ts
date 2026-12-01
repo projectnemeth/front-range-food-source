@@ -172,14 +172,14 @@ test("iPad pairs once, reloads with a private cookie, and filters a previous no-
     fullPage: true,
   });
 });
-test("staff HTML is a normal page with no Apps Script iframe or Google authorization", async ({
+test("staff HTML is a normal page with no iframe or Google authorization", async ({
   page,
 }) => {
   await fixture(page);
   await page.goto("/pickup");
   await expect(page.getByLabel("Setup PIN")).toHaveAttribute("maxlength", "6");
   expect(page.frames().length).toBe(1);
-  await expect(page.getByText("DEMO", { exact: true })).toBeHidden();
+  await expect(page.locator("#demo")).toHaveCount(0);
 });
 
 async function mockCoordinatorSignIn(

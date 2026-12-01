@@ -1,5 +1,7 @@
 # Front Range Food Source fulfillment workflow and software specification
 
+> **December 1, 2026:** pickup check-in now runs only in the hosted app at `/pickup` ([pickup check-in](pickup-labels/hosted-deployment.md)). The Google Apps Script beta has been removed. Where this document says "Apps Script" for arrival capture, printing or device access, read it as the hosted pickup app.
+
 Reviewed for implementation • November 6, 2026
 
 Build sequence and release gates: [Fulfillment implementation plan](fulfillment-implementation-plan.md). Review findings: [Readiness review](fulfillment-readiness-review.md).
@@ -21,7 +23,7 @@ The public ordering link opened a form titled for November 7, 2026, with a Food 
 Local project evidence provides a useful starting point:
 
 - The existing Next.js/Firebase application includes an item catalog, household and dietary information, printing, and separate dry/fresh packed flags. See [order schema](../src/lib/schemas.ts), [catalog](../src/lib/catalog.ts), and [admin screen](../src/app/admin/page.tsx).
-- A standalone pickup-label pilot covers arrival and printing, but does not track packing completion or collection. Its arrival labels remain the signal to start the perishable portion and retrieve the existing dry portion of the same order. Preserve its Blue/Orange line, three-digit pickup number, vehicle description, walk-up, and printing workflows. See [pickup-label specification](pickup-labels/phase-one-spec.md).
+- A standalone pickup-label pilot covers arrival and printing, but does not track packing completion or collection. Its arrival labels remain the signal to start the perishable portion and retrieve the existing dry portion of the same order. Preserve its Blue/Orange line, three-digit pickup number, vehicle description, walk-up, and printing workflows. See [pickup check-in](pickup-labels/hosted-deployment.md).
 - The recorded Sheet mapping establishes identity fields but not the complete food-selection mapping. Repeated Food Bank IDs were found in a dated tab. IDs alone cannot safely identify submissions. See [source mapping](pickup-labels/source-sheet-mapping.md).
 - Local implementation does not establish what is running in production. Existing deployment, data migration, and physical printer checks remain prerequisites where applicable. See [implementation status](implementation-status.md).
 

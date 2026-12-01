@@ -18,9 +18,6 @@ jobs:
       - run: npm run lint -- --max-warnings=0
       - run: npm run typecheck
       - run: npm test
-      - name: Pickup-station tests
-        run: npm test
-        working-directory: tools/pickup-station
       - run: npm run test:emulator
       - name: Hosted pickup emulator tests
         run: npm run test:pickup:emulator

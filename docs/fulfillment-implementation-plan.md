@@ -1,6 +1,8 @@
 # Fulfillment implementation plan
 
-Reviewed November 6, 2026. Companion: [workflow specification](fulfillment-workflow-spec.md). This plan covers the new fulfillment extension; the earlier [label plan](pickup-labels/implementation-plan.md) covers the standalone printing pilot only. Its time estimates do not estimate this extension.
+> **December 1, 2026:** pickup check-in now runs only in the hosted app at `/pickup` ([pickup check-in](pickup-labels/hosted-deployment.md)). The Google Apps Script beta has been removed. Where this document says "Apps Script" for arrival capture, printing or device access, read it as the hosted pickup app.
+
+Reviewed November 6, 2026. Companion: [workflow specification](fulfillment-workflow-spec.md). This plan covers the new fulfillment extension. Pickup check-in itself is documented in [pickup check-in](pickup-labels/hosted-deployment.md).
 
 Development can start using fictional data. A live pilot requires complete source mapping, production-baseline verification, and on-site validation. This document specifies intended changes, not implemented capabilities.
 

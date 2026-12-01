@@ -40,7 +40,6 @@ const coordinatorMethods = new Set([
   "revokeDevice",
   "syncAttendanceToSource",
   "installAttendanceSync",
-  "setupStation",
 ]);
 export function pickupFailure(error: unknown) {
   let status = 500,
@@ -315,10 +314,6 @@ export async function pickupPost(request: NextRequest) {
           message:
             "Automatic attendance export to dated pickup tabs enabled. Check-ins and list refreshes trigger background sync; an authenticated worker schedule provides an additional retry.",
         };
-        break;
-      case "setupStation":
-        result =
-          "Firebase storage is ready; no spreadsheet initialization is needed.";
         break;
     }
     if (["requestAction", "addWalkIn", "listRegistrations"].includes(method)) {
