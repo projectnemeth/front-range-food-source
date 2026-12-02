@@ -52,7 +52,8 @@ async function client(options = {}) {
         contains: (name) => names().has(name),
         toggle: (name, on) => {
           const set = names();
-          (on ?? !set.has(name)) ? set.add(name) : set.delete(name);
+          if (on ?? !set.has(name)) set.add(name);
+          else set.delete(name);
           this.className = [...set].join(" ");
         },
       };
