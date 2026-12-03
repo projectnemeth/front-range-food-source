@@ -10,13 +10,18 @@
   position: relative;
   overflow: hidden;
 }
-/* A soft wheat field along the top edge of the welcome card. */
+/* Logo navy fading into leaf green along the top of the welcome card. */
 .hero::before {
   content: "";
   position: absolute;
   inset: 0 0 auto 0;
   height: 6px;
-  background: linear-gradient(90deg, var(--pine), #7fae6a, var(--wheat));
+  background: linear-gradient(90deg, var(--navy), #5f8f74, var(--leaf));
+}
+.heroHead {
+  display: flex;
+  align-items: center;
+  gap: 24px;
 }
 .actions {
   display: flex;
@@ -49,8 +54,8 @@
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  background: var(--sage);
-  color: var(--pine);
+  background: var(--leaf-tint);
+  color: var(--navy);
   font-weight: 750;
   display: grid;
   place-items: center;
@@ -58,6 +63,11 @@
 @media (max-width: 640px) {
   .hero {
     padding: 28px 22px;
+  }
+  .heroHead {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
   }
   .steps ol {
     grid-template-columns: minmax(0, 1fr);

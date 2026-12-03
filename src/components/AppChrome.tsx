@@ -15,7 +15,7 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
       <header className="site-header no-print">
         <div className="site-header-inner">
           <Link href="/" className="site-brand">
-            <BrandMark size={36} />
+            <BrandMark size={48} />
             <span>
               <strong>Front Range Food Source</strong>
               <small>{t("home.tagline")}</small>

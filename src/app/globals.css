@@ -1,20 +1,23 @@
 /*
- * Front Range Food Source design system. Shared with the pickup station
+ * Front Range Food Source design system, built from the logo's navy (#204b5e)
+ * and leaf green (#a3cb5b). Shared with the pickup station
  * (src/lib/pickup/staff-ui.html) and sign-in door (src/app/pickup/manage).
  * Style through classes, never bare element selectors: packing print pages
  * rely on their own fixed typography to fit one sheet each.
  */
 :root {
   /* Palette */
-  --forest: #173e34;
-  --pine: #22634e;
-  --pine-dark: #174c3a;
-  --sage: #edf3e5;
-  --cream: #f5f6ef;
-  --wheat: #e5edba;
-  --line: #d6dfd4;
-  --field: #a7b9ae;
-  --muted: #5b6f68;
+  --ink: #15313d;
+  --navy: #204b5e;
+  --navy-dark: #173847;
+  --leaf-tint: #eef5e2;
+  --mist: #f3f6f7;
+  --leaf: #a3cb5b;
+  /* Leaf green dark enough for text on white (about 5:1). */
+  --leaf-deep: #4b7720;
+  --line: #d4dee3;
+  --field: #a3b5be;
+  --muted: #566b76;
   --alert: #a2321f;
   --alert-tint: #fbeae6;
   --warn: #704915;
@@ -23,16 +26,16 @@
   --info-tint: #e8f1f6;
 
   /* Legacy names, kept so existing pages pick up the palette. */
-  --color-primary: var(--pine);
-  --color-primary-hover: var(--pine-dark);
+  --color-primary: var(--navy);
+  --color-primary-hover: var(--navy-dark);
   --color-secondary: #b25c12;
-  --color-background: var(--cream);
+  --color-background: var(--mist);
   --color-surface: #ffffff;
-  --color-text-main: var(--forest);
+  --color-text-main: var(--ink);
   --color-text-muted: var(--muted);
   --color-border: var(--line);
   --color-error: var(--alert);
-  --color-success: var(--pine);
+  --color-success: var(--leaf-deep);
 
   /* Spacing */
   --spacing-xs: 0.25rem;
@@ -54,11 +57,11 @@
   --font-size-3xl: 2.125rem;
 
   /* Elevation */
-  --shadow-sm: 0 1px 2px rgba(23, 62, 52, 0.06);
+  --shadow-sm: 0 1px 2px rgba(21, 49, 61, 0.06);
   --shadow-md:
-    0 1px 2px rgba(23, 62, 52, 0.06), 0 8px 24px rgba(23, 62, 52, 0.07);
+    0 1px 2px rgba(21, 49, 61, 0.06), 0 8px 24px rgba(21, 49, 61, 0.07);
   --shadow-lg:
-    0 2px 4px rgba(23, 62, 52, 0.06), 0 16px 40px rgba(23, 62, 52, 0.1);
+    0 2px 4px rgba(21, 49, 61, 0.06), 0 16px 40px rgba(21, 49, 61, 0.1);
 
   /* Radius */
   --radius-sm: 6px;
@@ -93,7 +96,7 @@ button {
 
 input[type="checkbox"],
 input[type="radio"] {
-  accent-color: var(--pine);
+  accent-color: var(--navy);
   width: 1.15rem;
   height: 1.15rem;
   flex: none;
@@ -105,13 +108,14 @@ hr {
 }
 
 :focus-visible {
-  outline: 3px solid rgba(34, 99, 78, 0.35);
+  outline: 3px solid rgba(32, 75, 94, 0.35);
   outline-offset: 2px;
 }
 
 /* ---------- Site chrome ---------- */
+/* Exactly the logo's background, so the logo sits seamlessly in the header. */
 .site-header {
-  background: var(--forest);
+  background: var(--navy);
   color: #fff;
 }
 .site-header-inner {
@@ -137,7 +141,7 @@ hr {
 }
 .site-brand small {
   display: block;
-  color: #c5dac7;
+  color: #c4d6de;
   font-size: var(--font-size-sm);
 }
 .site-main {
@@ -160,7 +164,7 @@ hr {
   flex-wrap: wrap;
 }
 .site-footer a {
-  color: var(--pine);
+  color: var(--navy);
   font-weight: 600;
 }
 
@@ -176,7 +180,7 @@ hr {
 .lang-switch button {
   border: 0;
   background: transparent;
-  color: #e3ece4;
+  color: #dfe9ee;
   font-size: var(--font-size-sm);
   font-weight: 600;
   padding: 6px 12px;
@@ -190,8 +194,8 @@ hr {
   background: rgba(255, 255, 255, 0.1);
 }
 .lang-switch button[aria-pressed="true"] {
-  background: var(--wheat);
-  color: var(--forest);
+  background: var(--leaf);
+  color: var(--ink);
 }
 
 /* ---------- Layout ---------- */
@@ -223,7 +227,7 @@ hr {
   font-weight: 750;
   letter-spacing: -0.6px;
   line-height: 1.15;
-  color: var(--forest);
+  color: var(--ink);
 }
 .page-lede {
   color: var(--muted);
@@ -246,10 +250,10 @@ hr {
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--pine);
+  color: var(--navy);
 }
 .link {
-  color: var(--pine);
+  color: var(--navy);
   font-weight: 600;
 }
 .link:hover {
@@ -283,20 +287,20 @@ hr {
   cursor: not-allowed;
 }
 .btn-primary {
-  background-color: var(--pine);
-  border-color: var(--pine);
+  background-color: var(--navy);
+  border-color: var(--navy);
   color: #fff;
 }
 .btn-primary:hover:not(:disabled) {
-  background-color: var(--pine-dark);
+  background-color: var(--navy-dark);
 }
 .btn-secondary {
   background-color: #fff;
-  color: var(--forest);
+  color: var(--ink);
   border-color: var(--field);
 }
 .btn-secondary:hover:not(:disabled) {
-  background-color: var(--sage);
+  background-color: var(--leaf-tint);
 }
 .btn-quiet {
   background: transparent;
@@ -304,8 +308,8 @@ hr {
   border-color: transparent;
 }
 .btn-quiet:hover:not(:disabled) {
-  background: var(--sage);
-  color: var(--forest);
+  background: var(--leaf-tint);
+  color: var(--ink);
 }
 .btn-block {
   width: 100%;
@@ -327,7 +331,7 @@ hr {
   border-radius: var(--radius-md);
   border: 1px solid var(--field);
   background-color: #fff;
-  color: var(--forest);
+  color: var(--ink);
   font: inherit;
   font-size: var(--font-size-base);
 }
@@ -336,11 +340,11 @@ textarea.input {
   resize: vertical;
 }
 .input:focus {
-  outline: 3px solid rgba(34, 99, 78, 0.25);
-  border-color: var(--pine);
+  outline: 3px solid rgba(32, 75, 94, 0.25);
+  border-color: var(--navy);
 }
 .input::placeholder {
-  color: #8a9b94;
+  color: #8799a2;
 }
 
 .label > .input {
@@ -352,15 +356,15 @@ textarea.input {
   font-size: var(--font-size-sm);
   font-weight: 650;
   margin-bottom: 6px;
-  color: var(--forest);
+  color: var(--ink);
 }
 
 /* Status messages. */
 .notice {
   padding: 12px 16px;
   border-radius: var(--radius-md);
-  background: var(--sage);
-  color: var(--forest);
+  background: var(--leaf-tint);
+  color: var(--ink);
   font-size: 0.9375rem;
 }
 .notice-error {
@@ -388,7 +392,7 @@ textarea.input {
   cursor: pointer;
 }
 .choice:hover {
-  background: var(--sage);
+  background: var(--leaf-tint);
 }
 .choice-strong {
   padding: 14px 16px;
@@ -396,8 +400,8 @@ textarea.input {
   font-weight: 650;
 }
 .choice:has(input:checked) {
-  border-color: var(--pine);
-  background: var(--sage);
+  border-color: var(--navy);
+  background: var(--leaf-tint);
 }
 
 /* ---------- Utilities ----------
@@ -565,7 +569,7 @@ textarea.input {
   border-color: var(--line);
 }
 .hover\:bg-gray-50:hover {
-  background-color: var(--sage);
+  background-color: var(--leaf-tint);
 }
 .hover\:underline:hover {
   text-decoration: underline;
@@ -575,7 +579,7 @@ textarea.input {
   background-color: #fbfdf8;
 }
 .bg-green-100 {
-  background-color: var(--sage);
+  background-color: var(--leaf-tint);
 }
 .bg-blue-50 {
   background-color: var(--info-tint);
@@ -594,7 +598,7 @@ textarea.input {
 }
 .text-green-700,
 .text-green-800 {
-  color: var(--pine);
+  color: var(--leaf-deep);
 }
 .text-blue-600,
 .text-blue-700 {
@@ -787,13 +791,13 @@ textarea.input {
   border-bottom: 0;
 }
 .admin-orders-table th {
-  background: var(--sage);
+  background: var(--leaf-tint);
   font-size: var(--font-size-sm);
   font-weight: 700;
-  color: var(--forest);
+  color: var(--ink);
 }
 .admin-orders-table tbody tr:hover td {
-  background: #fbfcf8;
+  background: #f8fafb;
 }
 
 /* Measure the exact Letter content width even before opening print preview. */

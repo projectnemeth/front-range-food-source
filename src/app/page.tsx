@@ -4,6 +4,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import Link from "next/link";
 import { auth } from "@/lib/firebase";
+import BrandMark from "@/components/BrandMark";
 import styles from "./home.module.css";
 
 export default function HomePage() {
@@ -38,8 +39,13 @@ export default function HomePage() {
   return (
     <div className={styles.home}>
       <section className={`card ${styles.hero}`}>
-        <h1 className="page-title">{t("home.welcome")}</h1>
-        <p className="page-lede">{t("home.lede")}</p>
+        <div className={styles.heroHead}>
+          <BrandMark size={112} />
+          <div>
+            <h1 className="page-title">{t("home.welcome")}</h1>
+            <p className="page-lede">{t("home.lede")}</p>
+          </div>
+        </div>
 
         {user ? (
           <div className={styles.signedIn}>

@@ -1,7 +1,7 @@
 .shell {
   max-width: 1100px;
   margin: 1rem auto 4rem;
-  color: var(--forest);
+  color: var(--ink);
 }
 .shell h1 {
   font-size: 2.2rem;
@@ -48,8 +48,8 @@
 .shell button {
   min-height: 44px;
   padding: 0.7rem 1rem;
-  border: 1px solid var(--pine);
-  background: var(--pine);
+  border: 1px solid var(--navy);
+  background: var(--navy);
   color: #fff;
   border-radius: var(--radius-md);
   cursor: pointer;
@@ -74,11 +74,11 @@
 .shell select,
 .shell textarea {
   padding: 0.7rem;
-  border: 1px solid #789084;
+  border: 1px solid #7b8f99;
   border-radius: 5px;
   font: inherit;
   min-width: 0;
-  color: var(--forest);
+  color: var(--ink);
   background: #fff;
 }
 .shell input[type="checkbox"] {
@@ -96,13 +96,13 @@
   width: 100%;
   text-align: left;
   margin: 0.7rem 0;
-  background: var(--sage);
-  color: var(--forest);
+  background: var(--leaf-tint);
+  color: var(--ink);
   border-color: var(--line);
   overflow-wrap: anywhere;
 }
 .shell .order[aria-pressed="true"] {
-  border: 2px solid var(--pine);
+  border: 2px solid var(--navy);
 }
 .lines {
   list-style: none;
@@ -120,10 +120,10 @@
   color: var(--alert);
 }
 .live {
-  color: var(--pine);
+  color: var(--navy);
 }
 .complete {
-  background: var(--sage);
+  background: var(--leaf-tint);
   padding: 1rem;
   border-radius: 8px;
 }

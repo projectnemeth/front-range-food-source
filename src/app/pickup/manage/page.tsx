@@ -143,7 +143,7 @@ export default function PickupManage() {
     <div className={styles.screen}>
       <header className={styles.band}>
         <div className={styles.brand}>
-          <BrandMark />
+          <BrandMark size={56} />
           <div>
             <strong>Front Range Food Source</strong>
             <small>Pickup coordinators</small>
