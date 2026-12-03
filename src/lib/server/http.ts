@@ -17,6 +17,11 @@ export async function identity(request: Request) {
     return await adminAuth.verifyIdToken(header.slice(7), true);
   } catch (error) {
     if (error instanceof FirebaseConfigurationError) throw error;
+    // Tell the browser when the session itself is gone (password reset, sign-out
+    // everywhere, disabled account), so it can sign out rather than retry forever.
+    const code = (error as { code?: string }).code;
+    if (code === "auth/id-token-revoked" || code === "auth/user-disabled")
+      throw new HttpError(401, "sessionRevoked");
     throw new HttpError(401, "unauthorized");
   }
 }

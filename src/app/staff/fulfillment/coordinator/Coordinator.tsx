@@ -15,6 +15,7 @@ import type { AllocationDraft } from "@/lib/fulfillment/allocation";
 import type { User } from "firebase/auth";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { timeoutSignal } from "@/lib/timeout-signal";
 import type {
   CoordinatorCommand,
   CoordinatorView,
@@ -97,7 +98,9 @@ const errors: Record<string, string> = {
     "This position holds packages. Its capacity cannot shrink below the count and it cannot be disabled.",
   locationRequired: "Add an active staging position before enabling packing.",
   coordinatorProtected:
-    "This screen cannot replace or revoke coordinator access.",
+    "You cannot change your own coordinator access. Ask another coordinator.",
+  coordinatorRequiresAdmin:
+    "Only an application administrator can be made an event coordinator.",
   staffAccountUnavailable:
     "That staff account is missing or disabled. Use an existing Firebase staff UID.",
   eventExists:
@@ -109,6 +112,7 @@ const errors: Record<string, string> = {
   setupLimitExceeded: "This setup exceeds the 200 staff or location limit.",
   notEnabled: "Phase Two is not enabled.",
   unauthorized: "Your session has expired. Sign in again.",
+  sessionRevoked: "Your session has ended. Sign in again.",
   invalidInput:
     "Some fields are missing or invalid. Imported records need explicit quantities, units, stages, shelves and source references.",
 };
@@ -176,7 +180,7 @@ function CoordinatorWorkspace({
       {
         headers: { Authorization: `Bearer ${await user.getIdToken()}` },
         cache: "no-store",
-        signal: AbortSignal.timeout(10000),
+        signal: timeoutSignal(10000),
       },
     );
     const body = await response.json();
@@ -206,7 +210,7 @@ function CoordinatorWorkspace({
           "Content-Type": "application/json",
         },
         body: JSON.stringify(command),
-        signal: AbortSignal.timeout(10000),
+        signal: timeoutSignal(10000),
       });
       const body = await response.json();
       if (response.status >= 500) throw new Error("unknownOutcome");
@@ -507,7 +511,7 @@ function CoordinatorWorkspace({
                   change({
                     action: "staff",
                     uid: String(f.get("uid")),
-                    role: f.get("role") as "packer" | "runner",
+                    role: f.get("role") as "packer" | "runner" | "coordinator",
                     active: f.get("active") === "on",
                   });
                 }}
@@ -522,6 +526,9 @@ function CoordinatorWorkspace({
                     <option value="packer">Packer</option>
                     <option value="runner">
                       Runner (future pickup interface)
+                    </option>
+                    <option value="coordinator">
+                      Coordinator (administrators only)
                     </option>
                   </select>
                 </label>

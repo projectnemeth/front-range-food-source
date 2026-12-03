@@ -43,14 +43,41 @@ export function matches(a: string, b: string) {
     y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);
 }
-export async function coordinatorRole(uid: string): Promise<Actor> {
+export interface SignInClaims {
+  email?: string;
+  email_verified?: boolean;
+}
+export async function coordinatorRole(
+  uid: string,
+  claims: SignInClaims,
+): Promise<Actor> {
   const [user, grant] = await adminDb.getAll(
     adminDb.doc(`users/${uid}`),
     adminDb.doc(`pickupCoordinators/${uid}`),
   );
   const owner = user.data()?.role === "ADMIN";
-  if (!owner && grant.data()?.active !== true)
+  if (owner) return { id: `user:${uid}`, admin: true, owner };
+  if (grant.data()?.active !== true)
     throw new PickupError(403, "This account needs pickup coordinator access.");
+  // A grant is for an email address. Only someone who has proven they control that
+  // address may use it: anyone can register an unverified account under another
+  // person's email, and an account's email can later be changed to a different one.
+  const granted = grant.data()?.email as string | undefined;
+  // Grants made before addresses were recorded cannot be trusted: the account may have
+  // been registered by someone else, who could also have changed its email since.
+  if (granted === undefined)
+    throw new PickupError(
+      403,
+      "Your coordinator access needs to be renewed. Ask a pickup administrator to add your email again in Manage → Coordinators.",
+    );
+  if (
+    claims.email_verified !== true ||
+    (claims.email || "").trim().toLowerCase() !== granted
+  )
+    throw new PickupError(
+      403,
+      "Confirm your email before opening coordinator controls: use the set-password link that was emailed to you, or “Forgot password?” on this page.",
+    );
   return { id: `user:${uid}`, admin: true, owner };
 }
 export async function coordinator(request: NextRequest) {
@@ -60,16 +87,19 @@ export async function coordinator(request: NextRequest) {
       401,
       "Coordinator sign-in required. Open /pickup/manage.",
     );
-  let uid: string, email: string | undefined;
+  let claims: SignInClaims & { uid: string };
   try {
-    ({ uid, email } = await adminAuth.verifySessionCookie(session, true));
+    claims = await adminAuth.verifySessionCookie(session, true);
   } catch {
     throw new PickupError(
       401,
       "Coordinator session expired. Open /pickup/manage.",
     );
   }
-  return { ...(await coordinatorRole(uid)), email };
+  return {
+    ...(await coordinatorRole(claims.uid, claims)),
+    email: claims.email,
+  };
 }
 export async function device(request: NextRequest): Promise<Actor> {
   const credential = request.cookies.get(deviceCookie())?.value;
@@ -155,13 +185,15 @@ export async function createPairing(label: string, who: Actor) {
   throw new PickupError(503, "Try creating a PIN again.");
 }
 export async function pairDevice(code: string, request: NextRequest) {
-  // A global budget also bounds distributed attempts; trusted platform IP adds a per-source budget.
-  await rateLimit("pickup-pairing", "global", 60);
+  // Per-source budget first (trusted platform IP), so one source that is over its limit
+  // never spends the global budget that also bounds distributed attempts and would
+  // otherwise lock every iPad out of pairing.
   const ip =
     process.env.VERCEL === "1"
       ? request.headers.get("x-vercel-forwarded-for") || "unknown"
       : "local";
   await rateLimit(ip, "pickup-pairing", 5);
+  await rateLimit("pickup-pairing", "global", 60);
   const ref = adminDb.doc(`pickupPairings/${key(code)}`),
     id = randomBytes(16).toString("hex"),
     credential = id + "." + randomBytes(32).toString("hex"),

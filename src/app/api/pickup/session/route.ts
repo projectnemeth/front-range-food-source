@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
       return response;
     }
     const token = await identity(request);
-    await coordinatorRole(token.uid);
+    await coordinatorRole(token.uid, token);
     // Session-cookie exchange requires a recent interactive login.
     if (Date.now() / 1000 - token.auth_time > 300)
       throw new PickupError(401, "Sign in again to open coordinator controls.");

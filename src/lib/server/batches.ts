@@ -63,16 +63,29 @@ export async function readOrdering(tx: Transaction, now = Date.now()) {
     },
   };
 }
+type OrderingState = Awaited<ReturnType<typeof readOrdering>>;
+const publicView = (state: OrderingState) => ({
+  isFormOpen: state.open,
+  currentBatchId: state.batch?.id ?? null,
+  nextPickupDate: state.batch?.pickupDate ?? "",
+  scheduledOpen: state.batch?.scheduledOpen ?? "",
+  scheduledClose: state.batch?.scheduledClose ?? "",
+});
+// Every family's open page polls this, unauthenticated. Read without locks, and take a
+// read-write transaction only at the moment a scheduled batch needs activating, so polls
+// never contend with order submissions or administrator changes.
 export async function publicOrdering() {
+  const seen = await adminDb.runTransaction(
+    async (tx) => {
+      const state = await readOrdering(tx);
+      return { activate: state.activate, view: publicView(state) };
+    },
+    { readOnly: true },
+  );
+  if (!seen.activate) return seen.view;
   return adminDb.runTransaction(async (tx) => {
     const state = await readOrdering(tx);
     state.commitActivation();
-    return {
-      isFormOpen: state.open,
-      currentBatchId: state.batch?.id ?? null,
-      nextPickupDate: state.batch?.pickupDate ?? "",
-      scheduledOpen: state.batch?.scheduledOpen ?? "",
-      scheduledClose: state.batch?.scheduledClose ?? "",
-    };
+    return publicView(state);
   });
 }

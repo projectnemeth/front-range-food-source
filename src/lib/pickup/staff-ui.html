@@ -1329,6 +1329,24 @@
         $("detail").replaceChildren();
         settings = null;
       }
+      // Coordinator work that reads Google Sheets or imports a whole tab can take minutes
+      // on the server; abandoning it after 15 seconds only invites a retry that collides
+      // with the still-running request. Staff calls keep the short timeout.
+      const LONG_METHODS = new Set([
+        "getSetupChecklist",
+        "previewSheetImport",
+        "syncResponses",
+        "syncAttendanceToSource",
+        "installAttendanceSync",
+        "grantCoordinator",
+      ]);
+      function timeoutSignal(ms) {
+        if (typeof AbortSignal.timeout === "function")
+          return AbortSignal.timeout(ms);
+        const controller = new AbortController();
+        setTimeout(() => controller.abort(), ms);
+        return controller.signal;
+      }
       async function rawPickupApi(method, ...args) {
         const response = await fetch("/api/pickup", {
           method: "POST",
@@ -1336,7 +1354,7 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ method, args }),
           cache: "no-store",
-          signal: AbortSignal.timeout(15000),
+          signal: timeoutSignal(LONG_METHODS.has(method) ? 290000 : 15000),
         });
         let value;
         try {
@@ -1426,15 +1444,19 @@
                 " line",
             ),
           );
-          if (entry.owner !== owner)
+          // A request saved under another sign-in on this iPad (before a sign-out,
+          // re-pairing or expired session) is never sent automatically; whoever is
+          // signed in now can review it and send it under their own access.
+          const foreign = entry.owner !== owner;
+          if (foreign || entry.state === "review") {
             row.append(
               el(
                 "p",
-                "Different iPad authorization. Ask a coordinator to reconcile this saved request.",
+                foreign
+                  ? "Saved under a different sign-in on this iPad. Review it to send it now."
+                  : entry.error,
               ),
             );
-          else if (entry.state === "review") {
-            row.append(el("p", entry.error));
             const retry = el("button", "Review & retry " + entry.name);
             retry.onclick = async () => {
               try {
@@ -1491,6 +1513,25 @@
               }
             };
             row.append(retry);
+            const discard = el("button", "Discard " + entry.name);
+            discard.onclick = async () => {
+              if (
+                !confirm(
+                  "Discard the saved " +
+                    (entry.method === "addWalkIn" ? "walk-up" : "check-in") +
+                    " for " +
+                    entry.name +
+                    "? Only do this if the household was already entered again or no longer needs it. It will not be sent.",
+                )
+              )
+                return;
+              try {
+                await outbox.discard(entry.token);
+              } catch (e) {
+                note(e.message, true);
+              }
+            };
+            row.append(discard);
           } else
             row.append(
               el("p", entry.error || "Waiting for a server confirmation."),

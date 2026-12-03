@@ -18,6 +18,8 @@ import {
   type FulfillmentOrder,
 } from "./model";
 import { applyCommand, WorkflowError } from "./workflow";
+// Pure reads must not take the pessimistic locks of a read-write transaction.
+const READ_ONLY = { readOnly: true } as const;
 
 const documentId = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/);
 const roleSchema = z.enum(["coordinator", "packer", "runner"]);
@@ -77,9 +79,10 @@ export class FulfillmentStore {
   ): Promise<Actor> {
     documentId.parse(uid);
     const eventRef = this.event(eventId);
-    const [event, grant] = await tx.getAll(
+    const [event, grant, user] = await tx.getAll(
       eventRef,
       eventRef.collection("staff").doc(uid),
+      this.db.collection("users").doc(uid),
     );
     check(
       event.data()?.enabled === true && event.data()?.status === "OPEN",
@@ -87,6 +90,11 @@ export class FulfillmentStore {
     );
     const role = roleSchema.safeParse(grant.data()?.role);
     check(grant.data()?.active === true && role.success, "forbidden");
+    // Coordinator powers end when the account stops being an application administrator.
+    check(
+      role.data !== "coordinator" || user.data()?.role === "ADMIN",
+      "forbidden",
+    );
     return { id: uid, eventId, role: role.data };
   }
 
@@ -161,6 +169,8 @@ export class FulfillmentStore {
       })
       .strict()
       .parse(input);
+    // Read-only: the packing screen polls this every few seconds, and a read-write
+    // transaction would lock the orders and locations volunteers are saving.
     return this.db.runTransaction(async (tx) => {
       const actor = await this.authorize(tx, request.eventId, uid);
       check(
@@ -214,7 +224,7 @@ export class FulfillmentStore {
           a.code.localeCompare(b.code, undefined, { numeric: true }),
         ),
       };
-    });
+    }, READ_ONLY);
   }
 
   async execute(

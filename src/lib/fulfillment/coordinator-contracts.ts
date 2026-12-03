@@ -70,7 +70,9 @@ export const coordinatorCommandSchema = z.discriminatedUnion("action", [
       operationId: id,
       expectedVersion: z.number().int().nonnegative(),
       uid: id,
-      role: z.enum(["packer", "runner"]),
+      // Coordinator may be granted only to an application administrator (checked in
+      // the store), so a second administrator can cover an event.
+      role: z.enum(["packer", "runner", "coordinator"]),
       active: z.boolean(),
     })
     .strict(),

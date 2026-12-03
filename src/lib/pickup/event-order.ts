@@ -52,9 +52,28 @@ export function newestPickupEvents(
   );
 }
 
-export function dateForPickup(title: string, year: number): string | undefined {
-  const value = pickupTabDate(title, year);
-  return value < 0 ? undefined : new Date(value).toISOString().slice(0, 10);
+// A tab titled without a year ("1/7") is enabled ahead of its pickup, or shortly after it
+// for record-keeping. Take the earliest occurrence no more than LOOKBACK days before the
+// moment it was enabled: a January tab enabled in December is next year's, and a
+// late-December tab enabled in early January is last year's. An explicit year always wins.
+const LOOKBACK = 120 * 86400000;
+export function dateForPickup(title: string, anchor: Date): string | undefined {
+  const year = pickupYear(anchor),
+    today = Date.parse(
+      new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/Denver",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(anchor),
+    );
+  const candidates = [year - 1, year, year + 1]
+    .map((y) => pickupTabDate(title, y))
+    .filter((value) => value >= 0);
+  if (!candidates.length) return undefined;
+  const chosen =
+    candidates.find((value) => value >= today - LOOKBACK) ?? candidates.at(-1)!;
+  return new Date(chosen).toISOString().slice(0, 10);
 }
 
 export function pickupYear(date: Date): number {

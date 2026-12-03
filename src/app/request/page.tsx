@@ -5,6 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import Link from "next/link";
 import { checklistConfig } from "@/lib/catalog";
 import { formatPickupDate } from "@/lib/dates";
+import { householdTotal } from "@/lib/schemas";
 import { message as errorMessage } from "@/lib/messages";
 import { useRouter } from "next/navigation";
 import { useLanguage } from "@/context/LanguageContext";
@@ -19,6 +20,8 @@ export default function RequestPage() {
   } = useAuth();
   const router = useRouter();
   const { t, language } = useLanguage();
+  // The server allows dietary counts up to the registered household size.
+  const householdSize = Math.max(1, householdTotal(profile?.familySize));
 
   const [isFormOpen, setIsFormOpen] = useState<boolean | null>(null);
   const [scheduleMessage, setScheduleMessage] = useState("");
@@ -443,11 +446,13 @@ export default function RequestPage() {
                       <input
                         type="number"
                         min="0"
-                        max="6"
+                        max={householdSize}
                         className="input w-24"
                         value={glutenFreeCount}
                         onChange={(e) =>
-                          setGlutenFreeCount(Number(e.target.value))
+                          setGlutenFreeCount(
+                            Math.min(householdSize, Number(e.target.value)),
+                          )
                         }
                       />
                     </div>
@@ -458,10 +463,14 @@ export default function RequestPage() {
                       <input
                         type="number"
                         min="0"
-                        max="6"
+                        max={householdSize}
                         className="input w-24"
                         value={veganCount}
-                        onChange={(e) => setVeganCount(Number(e.target.value))}
+                        onChange={(e) =>
+                          setVeganCount(
+                            Math.min(householdSize, Number(e.target.value)),
+                          )
+                        }
                       />
                     </div>
                   </div>

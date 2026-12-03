@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { signInWithEmailAndPassword, signOut, type User } from "firebase/auth";
 import { auth } from "@/lib/firebase";
+import { timeoutSignal } from "@/lib/timeout-signal";
 import { useAuth } from "@/context/AuthContext";
 import type { Command } from "@/lib/fulfillment/model";
 import type { DryDetail, DryResponse } from "@/lib/fulfillment/views";
@@ -22,6 +23,7 @@ const messages: Record<string, string> = {
   notAssigned: "Only the assigned volunteer can change this checklist.",
   orderInactive: "This order is on hold or is no longer active.",
   unauthorized: "Your session has expired. Sign in again.",
+  sessionRevoked: "Your session has ended. Sign in again.",
   notEnabled: "Phase Two is not enabled.",
 };
 const message = (code: string) =>
@@ -31,6 +33,7 @@ const message = (code: string) =>
 // retry they cannot tell whether the original save was committed.
 const preReceiptRejections = [
   "unauthorized",
+  "sessionRevoked",
   "notEnabled",
   "eventDisabled",
   "forbidden",
@@ -140,7 +143,7 @@ function Workspace({
       const response = await fetch(`/api/fulfillment/dry?${query}`, {
         headers: { Authorization: `Bearer ${token}` },
         cache: "no-store",
-        signal: AbortSignal.timeout(10000),
+        signal: timeoutSignal(10000),
       });
       const body = await response.json();
       if (sequence !== requestSequence.current) return;
@@ -210,7 +213,7 @@ function Workspace({
           "Content-Type": "application/json",
         },
         body: JSON.stringify(operation),
-        signal: AbortSignal.timeout(10000),
+        signal: timeoutSignal(10000),
       });
       const body = await response.json();
       if (response.status >= 500) throw new Error("unknownOutcome");

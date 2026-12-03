@@ -135,3 +135,29 @@ test("every packing category and item has a label in every supported language", 
     for (const key of itemKeys) assert.ok(items[key], `${language}: ${key}`);
   }
 });
+test("request timeouts still work on browsers without AbortSignal.timeout", async () => {
+  const { timeoutSignal } = await import("../src/lib/timeout-signal");
+  const original = AbortSignal.timeout;
+  try {
+    // @ts-expect-error simulate Safari 15, which lacks AbortSignal.timeout
+    delete AbortSignal.timeout;
+    assert.equal(typeof AbortSignal.timeout, "undefined");
+    const signal = timeoutSignal(20);
+    assert.equal(signal.aborted, false);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.equal(signal.aborted, true);
+    assert.equal((signal.reason as DOMException).name, "TimeoutError");
+  } finally {
+    AbortSignal.timeout = original;
+  }
+  assert.equal(timeoutSignal(1000).aborted, false);
+});
+test("household totals fall back to the three counts for legacy profiles", async () => {
+  const { householdTotal } = await import("../src/lib/schemas");
+  assert.equal(
+    householdTotal({ adults: 2, children: 1, seniors: 0, total: 3 }),
+    3,
+  );
+  assert.equal(householdTotal({ adults: 4, children: 3, seniors: 1 }), 8);
+  assert.equal(householdTotal(undefined), 0);
+});

@@ -6,6 +6,7 @@ import {
   newestPickupEvents,
   pickupTabDate,
   pickupYear,
+  dateForPickup,
 } from "../src/lib/pickup/event-order";
 const script = readFileSync("public/pickup-outbox.js", "utf8");
 const request = {
@@ -109,7 +110,7 @@ test("lost acknowledgement retains the token and safely retries rather than inve
   assert.deepEqual(f.attempts[0], f.attempts[1]);
   assert.equal(f.data.size, 0);
 });
-test("old intents require review; a different iPad authorization never sends them", async () => {
+test("old intents require review; a different sign-in sends them only after review", async () => {
   const f = fixture(),
     client = f.make();
   await client.bind("ipad");
@@ -122,11 +123,29 @@ test("old intents require review; a different iPad authorization never sends the
   const other = f.make();
   await other.bind("another-ipad");
   await other.flush();
-  await assert.rejects(other.retry(request.token), /different iPad/);
+  assert.equal(f.attempts.length, 0, "never sent automatically");
   assert.equal(f.data.size, 1);
   await client.retry(request.token);
   assert.equal(f.attempts.length, 1);
   assert.equal(f.data.size, 0);
+});
+test("a check-in saved before the sign-in changed is adopted on review, not stranded", async () => {
+  const f = fixture(),
+    coordinator = f.make();
+  await coordinator.bind("user:coordinator");
+  await coordinator.submit("requestAction", request, context);
+  assert.equal(f.data.get(request.token).owner, "user:coordinator");
+  // The coordinator session expires; the paired iPad identity takes over.
+  const device = f.make();
+  await device.bind("device:ipad");
+  f.connect();
+  await device.flush();
+  assert.equal(f.attempts.length, 0, "never sent automatically");
+  await assert.rejects(f.make().retry(request.token), /Reconnect/);
+  await device.retry(request.token);
+  assert.equal(f.attempts.length, 1);
+  assert.equal(f.data.size, 0);
+  await assert.rejects(device.retry(request.token), /already sent/);
 });
 test("validation conflicts stop retrying until reviewed and storage failure never sends", async () => {
   const f = fixture(),
@@ -268,6 +287,26 @@ test("yearless date anchoring uses the Denver year at the UTC year boundary", ()
   assert.equal(pickupYear(new Date("2027-01-01T01:00:00Z")), 2026);
   assert.equal(pickupYear(new Date("2027-01-01T09:00:00Z")), 2027);
 });
+test("a yearless tab takes the year of its upcoming pickup, across New Year in either direction", () => {
+  const dec = new Date("2026-12-03T18:00:00Z");
+  assert.equal(dateForPickup("1/7", dec), "2027-01-07");
+  assert.equal(dateForPickup("Jan 7", dec), "2027-01-07");
+  assert.equal(dateForPickup("12/20", dec), "2026-12-20");
+  assert.equal(dateForPickup("Oct 17", dec), "2026-10-17", "recent past stays");
+  const jan = new Date("2027-01-04T18:00:00Z");
+  assert.equal(dateForPickup("12/28", jan), "2026-12-28");
+  assert.equal(dateForPickup("1/9", jan), "2027-01-09");
+  const apr = new Date("2027-04-20T18:00:00Z");
+  assert.equal(dateForPickup("Oct 17", apr), "2027-10-17");
+  // Explicit years and invalid dates are unaffected.
+  assert.equal(dateForPickup("1/7/2026", dec), "2026-01-07");
+  assert.equal(
+    dateForPickup("2/29", new Date("2027-12-03T18:00:00Z")),
+    "2028-02-29",
+  );
+  assert.equal(dateForPickup("2/30", dec), undefined);
+  assert.equal(dateForPickup("Setup", dec), undefined);
+});
 test("a check-in saved during an in-flight sync pass is sent in the same submit, not left waiting", async () => {
   const f = fixture(),
     client = f.make();
@@ -300,4 +339,32 @@ test("a check-in saved during an in-flight sync pass is sent in the same submit,
     [request.token, second.token],
   );
   assert.equal(f.data.size, 0);
+});
+test("attendance retries back off from 30 seconds to at most 15 minutes", async () => {
+  const { retryDelay } = await import("../src/lib/pickup/store");
+  assert.deepEqual(
+    [1, 2, 3, 5, 6, 20].map(retryDelay),
+    [30000, 60000, 120000, 480000, 900000, 900000],
+  );
+});
+test("a stranded request that staff already re-entered can be discarded instead of sent", async () => {
+  const f = fixture(),
+    before = f.make();
+  await before.bind("user:coordinator");
+  await before.submit("requestAction", request, context);
+  const now = f.make();
+  await now.bind("device:ipad");
+  f.connect();
+  await now.flush();
+  await now.discard(request.token);
+  assert.equal(f.data.size, 0);
+  assert.equal(f.attempts.length, 0, "nothing is sent");
+  // A request this sign-in is still sending automatically cannot be discarded.
+  const g = fixture(),
+    own = g.make();
+  await own.bind("device:ipad");
+  await own.submit("requestAction", request, context);
+  assert.equal(g.data.get(request.token).state, "waiting");
+  await assert.rejects(own.discard(request.token), /still being sent/);
+  assert.equal(g.data.size, 1);
 });

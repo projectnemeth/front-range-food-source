@@ -189,7 +189,9 @@ export default function AdminDashboard() {
   const print = useCallback(
     (list: Order[]) => {
       if (!list.length || error || busy) return;
-      setPrinting(list);
+      // Always a new array: printing the same list again (after a jam, say) must still
+      // trigger the print effect, which React skips for an identical state value.
+      setPrinting([...list]);
     },
     [busy, error],
   );

@@ -287,6 +287,100 @@ test("stale, expired, or revoked previews cannot write; valid subsets are never 
   await rejects("forbidden", apply("race"));
 });
 
+test("a demoted administrator loses coordinator access, and another administrator can cover", async () => {
+  await store.execute("admin", setup);
+  const staff = (
+    operationId: string,
+    expectedVersion: number,
+    uid: string,
+    role: string,
+    active = true,
+  ) =>
+    store.execute("admin", {
+      action: "staff",
+      eventId: manifest.eventId,
+      operationId,
+      expectedVersion,
+      uid,
+      role,
+      active,
+    });
+  await adminDb.doc("users/volunteer").set({ role: "USER" });
+  await rejects(
+    "coordinatorRequiresAdmin",
+    staff("not-admin", 0, "volunteer", "coordinator"),
+  );
+  await adminDb.doc("users/backup").set({ role: "ADMIN" });
+  await staff("backup", 0, "backup", "coordinator");
+  assert.equal(
+    (await store.read("backup", { eventId: manifest.eventId })).event.id,
+    manifest.eventId,
+  );
+  // Nobody can change their own grant.
+  await rejects(
+    "coordinatorProtected",
+    store.execute("backup", {
+      action: "staff",
+      eventId: manifest.eventId,
+      operationId: "self",
+      expectedVersion: 1,
+      uid: "backup",
+      role: "packer",
+      active: false,
+    }),
+  );
+  // Demotion takes effect at once, without touching the event grant.
+  await adminDb.doc("users/backup").set({ role: "USER" });
+  await rejects(
+    "forbidden",
+    store.read("backup", { eventId: manifest.eventId }),
+  );
+  await rejects(
+    "forbidden",
+    store.execute("backup", {
+      action: "reconciliationRead",
+      eventId: manifest.eventId,
+      orderId: "any-order",
+    }),
+  );
+  await adminDb.doc("users/backup").set({ role: "ADMIN" });
+  // Coordinators can remove other coordinators from an event.
+  await store.execute("backup", {
+    action: "staff",
+    eventId: manifest.eventId,
+    operationId: "retire-original",
+    expectedVersion: 1,
+    uid: "admin",
+    role: "coordinator",
+    active: false,
+  });
+  await rejects(
+    "forbidden",
+    store.read("admin", { eventId: manifest.eventId }),
+  );
+  // If the last coordinator then stops being an administrator, the event is not
+  // orphaned: an administrator with no grant on it can act as its coordinator. The
+  // explicitly removed coordinator stays removed.
+  await adminDb.doc("users/backup").set({ role: "USER" });
+  await rejects(
+    "forbidden",
+    store.read("admin", { eventId: manifest.eventId }),
+  );
+  await adminDb.doc("users/rescuer").set({ role: "ADMIN" });
+  assert.equal(
+    (await store.read("rescuer", { eventId: manifest.eventId })).event.id,
+    manifest.eventId,
+  );
+  await rejects(
+    "forbidden",
+    store.read("backup", { eventId: manifest.eventId }),
+  );
+  await adminDb.doc("users/volunteer").set({ role: "USER" });
+  await rejects(
+    "forbidden",
+    store.read("volunteer", { eventId: manifest.eventId }),
+  );
+});
 test("setup and preview data cannot be read or changed by another event's coordinator", async () => {
   await store.execute("admin", setup);
   await adminDb
@@ -694,6 +788,38 @@ test("allocation approval is audited, retry-safe, readable and cannot create pac
     draftId: draft.id,
   });
   assert.ok("allocationDraft" in read && read.allocationDraft.approvedAt);
+  // Polled reads must use read-only transactions so they never lock the documents
+  // volunteers are saving. (Writes inside a read-only transaction would be rejected,
+  // so the write tests above prove writes still use read-write transactions.)
+  const seen: unknown[] = [];
+  const spy = new Proxy(adminDb, {
+    get: (target, property) =>
+      property === "runTransaction"
+        ? (fn: never, options?: never) => {
+            seen.push(options);
+            return adminDb.runTransaction(fn, options);
+          }
+        : Reflect.get(target, property),
+  });
+  const spied = new CoordinatorStore(spy, () => now);
+  await spied.read("admin", { eventId: manifest.eventId });
+  await spied.execute("admin", {
+    action: "allocationRead",
+    eventId: manifest.eventId,
+    draftId: draft.id,
+  });
+  await assert.rejects(
+    spied.execute("admin", {
+      action: "reconciliationRead",
+      eventId: manifest.eventId,
+      orderId: "missing-order",
+    }),
+    /orderNotFound/,
+  );
+  await assert.rejects(
+    new FulfillmentStore(spy).readDry("admin", { eventId: manifest.eventId }),
+  );
+  assert.deepEqual(seen, Array(4).fill({ readOnly: true }));
   assert.equal(
     (
       await event().collection("activity").doc("allocation-allocation").get()

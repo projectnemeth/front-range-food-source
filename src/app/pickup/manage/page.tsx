@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { signInWithEmailAndPassword } from "firebase/auth";
+import { signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 import { pickupResponse } from "@/lib/pickup/client";
 import BrandMark from "@/components/BrandMark";
@@ -92,15 +92,22 @@ export default function PickupManage() {
     setSignedOut(false);
     try {
       const account = await signInWithEmailAndPassword(auth, email, password);
-      const token = await account.user.getIdToken(true);
-      const response = await fetch("/api/pickup/session", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ action: "login" }),
-      });
+      let response: Response;
+      try {
+        const token = await account.user.getIdToken(true);
+        response = await fetch("/api/pickup/session", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ action: "login" }),
+        });
+      } finally {
+        // Pickup runs on its own HttpOnly cookie. Never leave a saved Firebase login on a
+        // shared iPad, where it would keep the next person signed in to /admin.
+        await signOut(auth).catch(() => {});
+      }
       const loginResult = await pickupResponse<{ ok: boolean }>(response);
       if (loginResult.ok !== true)
         throw new Error(

@@ -1,4 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "crons": [{ "path": "/api/pickup/worker", "schedule": "0 6 * * *" }]
+  "schedules": {
+    "pickup-worker": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/pickup/worker",
+      "requestMethod": "GET"
+    }
+  }
 }

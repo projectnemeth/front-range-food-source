@@ -7,6 +7,7 @@ export const messages = {
       "Your login account is ready. Complete or retry your family details below.",
     serverError: "Unable to save. Please retry.",
     unauthorized: "Please sign in again.",
+    sessionRevoked: "Your session has ended. Please sign in again.",
     forbidden: "Administrator access is required.",
     incompleteProfile: "Complete your family profile first.",
     invalidInput:
@@ -79,6 +80,7 @@ export const messages = {
       "Su cuenta está lista. Complete o reintente los datos familiares.",
     serverError: "No se pudo guardar. Reintente.",
     unauthorized: "Inicie sesión de nuevo.",
+    sessionRevoked: "Su sesión terminó. Inicie sesión de nuevo.",
     forbidden: "Se requiere acceso de administrador.",
     incompleteProfile: "Complete primero su perfil familiar.",
     invalidInput:
@@ -151,6 +153,7 @@ export const messages = {
     recovery: "Учетная запись создана. Заполните данные семьи.",
     serverError: "Не удалось сохранить. Повторите.",
     unauthorized: "Войдите снова.",
+    sessionRevoked: "Сеанс завершён. Войдите снова.",
     forbidden: "Нужны права администратора.",
     incompleteProfile: "Сначала заполните профиль семьи.",
     invalidInput:
