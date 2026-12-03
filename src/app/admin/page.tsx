@@ -189,7 +189,9 @@ export default function AdminDashboard() {
   const print = useCallback(
     (list: Order[]) => {
       if (!list.length || error || busy) return;
-      setPrinting(list);
+      // Always a new array: printing the same list again (after a jam, say) must still
+      // trigger the print effect, which React skips for an identical state value.
+      setPrinting([...list]);
     },
     [busy, error],
   );
@@ -202,69 +204,97 @@ export default function AdminDashboard() {
   }, [printing]);
   if (profileError)
     return (
-      <p>
-        {t("fix.profileError")}{" "}
-        <button onClick={() => void refreshProfile()}>{t("fix.retry")}</button>
-      </p>
+      <div className="page-medium notice notice-error flex items-center justify-between gap-md">
+        <span>{t("fix.profileError")}</span>
+        <button
+          className="btn btn-secondary"
+          onClick={() => void refreshProfile()}
+        >
+          {t("fix.retry")}
+        </button>
+      </div>
     );
-  if (loading) return <p>{t("common.loading")}</p>;
+  if (loading)
+    return <p className="text-center text-muted">{t("common.loading")}</p>;
   if (profile?.role !== "ADMIN") return null;
   return (
     <div>
-      <div className="no-print">
-        <h1>{t("admin.dashboard")}</h1>
-        <Link href="/admin/settings">{t("admin.settings")}</Link>
-        <p>
-          {t("fix.household")}: {families ?? "—"} · {t("admin.newFamilies")}:{" "}
-          {recent ?? "—"}
-        </p>
-        <label>
-          {t("admin.selectBatch")}
-          <select
-            className="input"
-            value={batchId ?? ""}
-            disabled={busy}
-            onChange={(e) => setBatch(e.target.value)}
+      <div className="no-print admin-head">
+        <div className="flex justify-between items-center gap-md flex-wrap mb-lg">
+          <h1 className="page-title">{t("admin.dashboard")}</h1>
+          <Link href="/admin/settings" className="btn btn-secondary">
+            {t("admin.settings")}
+          </Link>
+        </div>
+        <div className="stat-row mb-lg">
+          <div className="stat">
+            <b>{families ?? "—"}</b>
+            <span>{t("fix.household")}</span>
+          </div>
+          <div className="stat">
+            <b>{recent ?? "—"}</b>
+            <span>{t("admin.newFamilies")}</span>
+          </div>
+          <div className="stat">
+            <b>{orders.length}</b>
+            <span>
+              {t("fix.scope")}:{" "}
+              {batchId === "*"
+                ? t("fix.all")
+                : (batches.find((b) => b.id === batchId)?.name ?? "—")}
+            </span>
+          </div>
+        </div>
+        <div className="admin-toolbar mb-md">
+          <label className="label admin-batch">
+            {t("admin.selectBatch")}
+            <select
+              className="input"
+              value={batchId ?? ""}
+              disabled={busy}
+              onChange={(e) => setBatch(e.target.value)}
+            >
+              <option value="*">{t("fix.all")}</option>
+              {batches.map((b) => (
+                <option value={b.id} key={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            className="btn btn-primary"
+            disabled={busy || error || !orders.length}
+            onClick={() => print(orders)}
           >
-            <option value="*">{t("fix.all")}</option>
-            {batches.map((b) => (
-              <option value={b.id} key={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p>
-          {t("fix.scope")}:{" "}
-          {batchId === "*"
-            ? t("fix.all")
-            : batches.find((b) => b.id === batchId)?.name}{" "}
-          · {orders.length}
-        </p>
+            {t("fix.print")}
+          </button>
+          <button
+            className="btn btn-secondary"
+            disabled={busy || error || !selected.size}
+            onClick={() => print(orders.filter((o) => selected.has(o.id)))}
+          >
+            {t("fix.printSelected")} ({selected.size})
+          </button>
+        </div>
         {error && (
-          <p role="alert">
-            {t("fix.adminError")}{" "}
-            <button onClick={() => setRetry((n) => n + 1)}>
+          <div
+            className="notice notice-error flex items-center justify-between gap-md mb-md"
+            role="alert"
+          >
+            <span>{t("fix.adminError")}</span>
+            <button
+              className="btn btn-secondary"
+              onClick={() => setRetry((n) => n + 1)}
+            >
               {t("fix.retry")}
             </button>
-          </p>
+          </div>
         )}
-        <button
-          className="btn btn-primary"
-          disabled={busy || error || !orders.length}
-          onClick={() => print(orders)}
-        >
-          {t("fix.print")}
-        </button>
-        <button
-          className="btn btn-secondary"
-          disabled={busy || error || !selected.size}
-          onClick={() => print(orders.filter((o) => selected.has(o.id)))}
-        >
-          {t("fix.printSelected")} ({selected.size})
-        </button>
-        {busy && <p>{t("common.loading")}</p>}
-        {!busy && !error && !orders.length && <p>{t("admin.noOrdersFound")}</p>}
+        {busy && <p className="text-muted mb-md">{t("common.loading")}</p>}
+        {!busy && !error && !orders.length && (
+          <p className="notice mb-md">{t("admin.noOrdersFound")}</p>
+        )}
         <div className="overflow-x-auto">
           <table className="admin-orders-table">
             <thead>

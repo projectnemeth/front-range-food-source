@@ -2,29 +2,27 @@
 
 import { useLanguage } from "@/context/LanguageContext";
 
-export default function LanguageSwitcher() {
-    const { language, setLanguage } = useLanguage();
+const LANGUAGES = [
+  { code: "en", label: "English" },
+  { code: "es", label: "Español" },
+  { code: "ru", label: "Русский" },
+] as const;
 
-    return (
-        <div className="flex gap-xs">
-            <button
-                onClick={() => setLanguage("en")}
-                className={`px-3 py-2 text-sm rounded flex items-center gap-2 ${language === "en" ? "bg-primary text-white font-bold" : "bg-gray-200 text-gray-700 hover:bg-gray-300"}`}
-            >
-                <span>🇺🇸</span> English
-            </button>
-            <button
-                onClick={() => setLanguage("es")}
-                className={`px-3 py-2 text-sm rounded flex items-center gap-2 ${language === "es" ? "bg-primary text-white font-bold" : "bg-gray-200 text-gray-700 hover:bg-gray-300"}`}
-            >
-                <span>🇲🇽</span> Español
-            </button>
-            <button
-                onClick={() => setLanguage("ru")}
-                className={`px-3 py-2 text-sm rounded flex items-center gap-2 ${language === "ru" ? "bg-primary text-white font-bold" : "bg-gray-200 text-gray-700 hover:bg-gray-300"}`}
-            >
-                <span>🇷🇺</span> Русский
-            </button>
-        </div>
-    );
+export default function LanguageSwitcher() {
+  const { language, setLanguage } = useLanguage();
+  return (
+    <div className="lang-switch" role="group" aria-label="Language">
+      {LANGUAGES.map((l) => (
+        <button
+          key={l.code}
+          type="button"
+          lang={l.code}
+          aria-pressed={language === l.code}
+          onClick={() => setLanguage(l.code)}
+        >
+          {l.label}
+        </button>
+      ))}
+    </div>
+  );
 }

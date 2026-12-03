@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-export const BUILD = "hosted-2026-12-01.1";
+export const BUILD = "hosted-2026-12-02.2";
 export const key = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 export const clean = (value: unknown) =>
@@ -77,6 +77,8 @@ export interface PickupEvent {
   pickupDate?: string;
   sourceTitle?: string;
   enabled: boolean;
+  retiredAt?: string;
+  retiredBy?: string;
 }
 export interface Job {
   id: string;

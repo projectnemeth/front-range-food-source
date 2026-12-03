@@ -39,37 +39,28 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div
-      className="flex justify-center items-center"
-      style={{ minHeight: "60vh" }}
-    >
-      <div className="card" style={{ width: "100%", maxWidth: "400px" }}>
-        <h1 className="text-xl text-center mb-md">
-          {t("forgotPassword.title")}
-        </h1>
-
+    <div className="page-narrow">
+      <div className="card">
+        <h1 className="card-title mb-lg">{t("forgotPassword.title")}</h1>
         {message && (
-          <div
-            className="text-center mb-md"
-            style={{ color: "var(--color-success)" }}
-          >
+          <p className="notice mb-md" role="status">
             {message}
-          </div>
+          </p>
         )}
         {error && (
-          <div
-            className="text-center mb-md"
-            style={{ color: "var(--color-error)" }}
-          >
+          <p className="notice notice-error mb-md" role="alert">
             {error}
-          </div>
+          </p>
         )}
-
         <form onSubmit={handleReset} className="flex flex-col gap-md">
           <div>
-            <label className="label">{t("common.email")}</label>
+            <label className="label" htmlFor="reset-email">
+              {t("common.email")}
+            </label>
             <input
+              id="reset-email"
               type="email"
+              autoComplete="username"
               className="input"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -79,7 +70,7 @@ export default function ForgotPasswordPage() {
           </div>
           <button
             type="submit"
-            className="btn btn-primary"
+            className="btn btn-primary btn-block mt-sm"
             disabled={submitting}
           >
             {submitting
@@ -87,13 +78,12 @@ export default function ForgotPasswordPage() {
               : t("forgotPassword.sendLink")}
           </button>
         </form>
-
-        <div className="text-center mt-md text-sm">
-          <Link href="/login" style={{ color: "var(--color-primary)" }}>
-            {t("common.login")}
-          </Link>
-        </div>
       </div>
+      <p className="text-center mt-lg">
+        <Link href="/login" className="link">
+          {t("common.login")}
+        </Link>
+      </p>
     </div>
   );
 }

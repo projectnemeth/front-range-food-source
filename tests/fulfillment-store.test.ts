@@ -96,6 +96,8 @@ beforeEach(async () => {
   })) {
     await event().collection("staff").doc(uid).set({ role, active: true });
   }
+  // Coordinator grants hold only for application administrators.
+  await adminDb.doc("users/coordinator").set({ role: "ADMIN" });
   await event()
     .collection("locations")
     .doc(fulfillmentKey("B04"))
@@ -110,7 +112,11 @@ test("create is atomic and idempotent without creating a client profile", async 
   );
   assert.equal(results.filter((r) => !r.replayed).length, 1);
   assert.equal((await adminDb.collection("fulfillmentOrders").get()).size, 1);
-  assert.equal((await adminDb.collection("users").get()).size, 0);
+  assert.deepEqual(
+    (await adminDb.collection("users").get()).docs.map((d) => d.id),
+    ["coordinator"],
+    "only the seeded administrator profile exists",
+  );
   assert.equal((await event().collection("sources").get()).size, 1);
   await rejects(
     "operationConflict",
@@ -154,6 +160,16 @@ test("disabled events, missing/revoked grants and forged arrivals fail closed", 
   await rejects("forbidden", store.create("unknown", "create", manifest));
   await rejects("forbidden", store.create("packer", "create", manifest));
   await store.create("coordinator", "create", manifest);
+  // A coordinator who is no longer an administrator loses dry-packing coordinator powers.
+  await adminDb.doc("users/coordinator").set({ role: "USER" });
+  await rejects(
+    "forbidden",
+    store.create("coordinator", "create-demoted", {
+      ...manifest,
+      id: "demoted-order",
+    }),
+  );
+  await adminDb.doc("users/coordinator").set({ role: "ADMIN" });
   await event()
     .collection("staff")
     .doc("coordinator")

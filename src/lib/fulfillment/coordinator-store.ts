@@ -1,4 +1,5 @@
 import { ReconciliationStore } from "./reconciliation-store";
+import { coordinatorAccess } from "./coordinator-access";
 import {
   allocationWorkUnstarted,
   type PackingAllocationDraft,
@@ -23,6 +24,8 @@ import {
 import { createFulfillmentOrder, type FulfillmentOrder } from "./model";
 import { fulfillmentKey } from "./store";
 import { applyCommand, WorkflowError } from "./workflow";
+// Pure reads must not take the pessimistic locks of a read-write transaction.
+const READ_ONLY = { readOnly: true } as const;
 
 function check(condition: unknown, code: string): asserts condition {
   if (!condition) throw new WorkflowError(code);
@@ -47,17 +50,7 @@ export class CoordinatorStore {
     return this.db.collection("fulfillmentEvents").doc(id);
   }
   private async coordinator(tx: Transaction, eventId: string, uid: string) {
-    const event = this.event(eventId);
-    const [config, grant] = await tx.getAll(
-      event,
-      event.collection("staff").doc(uid),
-    );
-    check(
-      config.exists &&
-        grant.data()?.active === true &&
-        grant.data()?.role === "coordinator",
-      "forbidden",
-    );
+    const config = await coordinatorAccess(this.db, tx, eventId, uid);
     return config.data() as EventConfig;
   }
   async read(uid: string, input: unknown): Promise<CoordinatorView> {
@@ -132,7 +125,7 @@ export class CoordinatorStore {
           active: doc.data().active,
         })),
       };
-    });
+    }, READ_ONLY);
   }
   async execute(uid: string, input: unknown) {
     const command = coordinatorCommandSchema.parse(input);
@@ -202,13 +195,19 @@ export class CoordinatorStore {
         check(config.version === command.expectedVersion, "staleVersion");
         if (command.action === "staff") {
           const ref = event.collection("staff").doc(command.uid);
-          const [existing, grants] = await Promise.all([
+          const [existing, grants, target] = await Promise.all([
             tx.get(ref),
             tx.get(event.collection("staff").limit(201)),
+            tx.get(this.db.collection("users").doc(command.uid)),
           ]);
+          // Coordinators may add another administrator as coordinator (to cover an
+          // absence) and remove other coordinators, but never change their own grant.
+          check(command.uid !== uid, "coordinatorProtected");
           check(
-            existing.data()?.role !== "coordinator",
-            "coordinatorProtected",
+            command.role !== "coordinator" ||
+              !command.active ||
+              target.data()?.role === "ADMIN",
+            "coordinatorRequiresAdmin",
           );
           check(existing.exists || grants.size < 200, "setupLimitExceeded");
           tx.set(ref, { role: command.role, active: command.active });
@@ -354,110 +353,118 @@ export class CoordinatorStore {
           : command.draftId,
       );
     const now = this.clock();
-    return this.db.runTransaction(async (tx) => {
-      const config = await this.coordinator(tx, command.eventId, uid);
-      const snapshot = await tx.get(draftRef);
-      if (command.action === "allocationRead") {
-        check(snapshot.exists, "draftNotFound");
-        const orders = await tx.get(
-          this.db
-            .collection("fulfillmentOrders")
-            .where("manifest.eventId", "==", command.eventId)
-            .limit(201),
-        );
-        check(orders.size <= 200, "packingCandidateLimit");
-        const packingCandidates: PackingCandidate[] = orders.docs.map((doc) => {
-          const order = doc.data() as FulfillmentOrder;
-          return {
-            id: doc.id,
-            household: order.manifest.householdLabel,
-            version: order.version,
-            unstarted: allocationWorkUnstarted(order),
-            lines: order.manifest.lines,
-          };
-        });
-        return {
-          allocationDraft: snapshot.data() as AllocationDraft,
-          packingCandidates,
-        };
-      }
-      const fingerprint = fulfillmentKey(command);
-      if (command.action === "allocationPreview") {
-        if (snapshot.exists) {
-          check(
-            snapshot.data()!.actor === uid &&
-              snapshot.data()!.fingerprint === fingerprint,
-            "operationConflict",
+    return this.db.runTransaction(
+      async (tx) => {
+        const config = await this.coordinator(tx, command.eventId, uid);
+        const snapshot = await tx.get(draftRef);
+        if (command.action === "allocationRead") {
+          check(snapshot.exists, "draftNotFound");
+          const orders = await tx.get(
+            this.db
+              .collection("fulfillmentOrders")
+              .where("manifest.eventId", "==", command.eventId)
+              .limit(201),
           );
-          return { allocationDraft: snapshot.data() as AllocationDraft };
+          check(orders.size <= 200, "packingCandidateLimit");
+          const packingCandidates: PackingCandidate[] = orders.docs.map(
+            (doc) => {
+              const order = doc.data() as FulfillmentOrder;
+              return {
+                id: doc.id,
+                household: order.manifest.householdLabel,
+                version: order.version,
+                unstarted: allocationWorkUnstarted(order),
+                lines: order.manifest.lines,
+              };
+            },
+          );
+          return {
+            allocationDraft: snapshot.data() as AllocationDraft,
+            packingCandidates,
+          };
         }
-        const item = await tx.get(
-          event.collection("allocationItems").doc(command.input.itemId),
+        const fingerprint = fulfillmentKey(command);
+        if (command.action === "allocationPreview") {
+          if (snapshot.exists) {
+            check(
+              snapshot.data()!.actor === uid &&
+                snapshot.data()!.fingerprint === fingerprint,
+              "operationConflict",
+            );
+            return { allocationDraft: snapshot.data() as AllocationDraft };
+          }
+          const item = await tx.get(
+            event.collection("allocationItems").doc(command.input.itemId),
+          );
+          const draft: AllocationDraft = {
+            id: draftRef.id,
+            eventId: command.eventId,
+            actor: uid,
+            eventVersion: config.version,
+            itemVersion: item.data()?.version ?? 0,
+            fingerprint,
+            createdAt: now,
+            expiresAt: new Date(Date.parse(now) + 30 * 60 * 1000).toISOString(),
+            approvedAt: null,
+            input: command.input,
+            proposed: proposeAllocation(command.input),
+          };
+          tx.create(draftRef, draft);
+          return { allocationDraft: draft };
+        }
+        check(
+          snapshot.exists && snapshot.data()!.actor === uid,
+          "draftNotFound",
         );
-        const draft: AllocationDraft = {
-          id: draftRef.id,
-          eventId: command.eventId,
-          actor: uid,
-          eventVersion: config.version,
-          itemVersion: item.data()?.version ?? 0,
-          fingerprint,
-          createdAt: now,
-          expiresAt: new Date(Date.parse(now) + 30 * 60 * 1000).toISOString(),
-          approvedAt: null,
-          input: command.input,
-          proposed: proposeAllocation(command.input),
+        const draft = snapshot.data() as AllocationDraft;
+        if (draft.approvedAt) {
+          check(draft.approvalFingerprint === fingerprint, "operationConflict");
+          return { allocationDraft: draft, replayed: true };
+        }
+        check(Date.parse(draft.expiresAt) > Date.parse(now), "draftExpired");
+        check(draft.eventVersion === config.version, "stalePreview");
+        const itemRef = event
+          .collection("allocationItems")
+          .doc(draft.input.itemId);
+        const [item, items] = await Promise.all([
+          tx.get(itemRef),
+          tx.get(event.collection("allocationItems").limit(201)),
+        ]);
+        check(
+          (item.data()?.version ?? 0) === draft.itemVersion,
+          "staleAllocation",
+        );
+        check(item.exists || items.size < 200, "setupLimitExceeded");
+        check(!item.data()?.packingPlanId, "allocationAlreadyReleased");
+        const allocated = validateAllocation(draft, command.quantities);
+        const approved = {
+          ...draft,
+          approved: command.quantities,
+          approvedAt: now,
+          approvalFingerprint: fingerprint,
         };
-        tx.create(draftRef, draft);
-        return { allocationDraft: draft };
-      }
-      check(snapshot.exists && snapshot.data()!.actor === uid, "draftNotFound");
-      const draft = snapshot.data() as AllocationDraft;
-      if (draft.approvedAt) {
-        check(draft.approvalFingerprint === fingerprint, "operationConflict");
-        return { allocationDraft: draft, replayed: true };
-      }
-      check(Date.parse(draft.expiresAt) > Date.parse(now), "draftExpired");
-      check(draft.eventVersion === config.version, "stalePreview");
-      const itemRef = event
-        .collection("allocationItems")
-        .doc(draft.input.itemId);
-      const [item, items] = await Promise.all([
-        tx.get(itemRef),
-        tx.get(event.collection("allocationItems").limit(201)),
-      ]);
-      check(
-        (item.data()?.version ?? 0) === draft.itemVersion,
-        "staleAllocation",
-      );
-      check(item.exists || items.size < 200, "setupLimitExceeded");
-      check(!item.data()?.packingPlanId, "allocationAlreadyReleased");
-      const allocated = validateAllocation(draft, command.quantities);
-      const approved = {
-        ...draft,
-        approved: command.quantities,
-        approvedAt: now,
-        approvalFingerprint: fingerprint,
-      };
-      tx.set(draftRef, approved);
-      tx.set(itemRef, {
-        itemId: draft.input.itemId,
-        item: draft.input.item,
-        unit: draft.input.unit,
-        available: draft.input.available,
-        allocated,
-        version: draft.itemVersion + 1,
-        draftId: draft.id,
-      });
-      tx.create(event.collection("activity").doc(`allocation-${draft.id}`), {
-        type: "allocationApproved",
-        actor: uid,
-        at: now,
-        draftId: draft.id,
-        itemId: draft.input.itemId,
-        previousDraftId: item.data()?.draftId ?? null,
-      });
-      return { allocationDraft: approved, replayed: false };
-    });
+        tx.set(draftRef, approved);
+        tx.set(itemRef, {
+          itemId: draft.input.itemId,
+          item: draft.input.item,
+          unit: draft.input.unit,
+          available: draft.input.available,
+          allocated,
+          version: draft.itemVersion + 1,
+          draftId: draft.id,
+        });
+        tx.create(event.collection("activity").doc(`allocation-${draft.id}`), {
+          type: "allocationApproved",
+          actor: uid,
+          at: now,
+          draftId: draft.id,
+          itemId: draft.input.itemId,
+          previousDraftId: item.data()?.draftId ?? null,
+        });
+        return { allocationDraft: approved, replayed: false };
+      },
+      command.action === "allocationRead" ? READ_ONLY : undefined,
+    );
   }
 
   private async packingAllocation(

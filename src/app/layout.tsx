@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import ApplicationAuth from "@/components/ApplicationAuth";
 import { LanguageProvider } from "@/context/LanguageContext";
-import LanguageSwitcher from "@/components/LanguageSwitcher";
+import AppChrome from "@/components/AppChrome";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -19,12 +19,7 @@ export default function RootLayout({
       <body>
         <LanguageProvider>
           <ApplicationAuth>
-            <main className="container mt-md">
-              <div className="flex justify-end mb-md">
-                <LanguageSwitcher />
-              </div>
-              {children}
-            </main>
+            <AppChrome>{children}</AppChrome>
           </ApplicationAuth>
         </LanguageProvider>
       </body>

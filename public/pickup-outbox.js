@@ -186,10 +186,14 @@
       async retry(token, review = {}) {
         await safe(reload);
         const entry = entries.find((e) => e.token === token);
-        if (!entry || entry.owner !== owner)
-          throw Error(
-            "This request belongs to a different iPad authorization. Ask the coordinator to reconcile it.",
-          );
+        if (!entry)
+          throw Error("This saved request was already sent or removed.");
+        if (!owner)
+          throw Error("Reconnect this iPad before sending saved check-ins.");
+        // Automatic sending stays with the sign-in that saved the request. A person who
+        // is signed in here now may review and adopt it, so a check-in saved before a
+        // sign-out, re-pairing or expired session is never stranded. The server
+        // deduplicates by token, so a request that already arrived is not repeated.
         const request = { ...entry.request };
         if (entry.method === "requestAction" && review.revision !== undefined) {
           if (!Number.isSafeInteger(review.revision) || review.revision < 1)
@@ -200,12 +204,27 @@
         }
         await put({
           ...entry,
+          owner,
           request,
           state: "waiting",
           error: "",
           confirmedAt: now(),
         });
         await flush();
+      },
+      // Drop a saved request that staff have already re-entered or resolved another way,
+      // so adopting it cannot create a second walk-up or label. Only for requests that are
+      // not being sent automatically: those needing review or saved under another sign-in.
+      async discard(token) {
+        await safe(reload);
+        const entry = entries.find((e) => e.token === token);
+        if (!entry) return;
+        if (entry.owner === owner && entry.state !== "review")
+          throw Error(
+            "This request is still being sent. Wait for it to finish.",
+          );
+        await safe(() => storage.remove(token));
+        await safe(reload);
       },
       pending(id) {
         return entries.find(

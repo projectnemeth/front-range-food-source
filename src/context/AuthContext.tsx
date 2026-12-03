@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { onAuthStateChanged, User } from "firebase/auth";
+import { onAuthStateChanged, signOut, User } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 import type { UserProfile } from "@/lib/schemas";
 interface AuthState {
@@ -19,6 +19,13 @@ interface AuthState {
 interface AuthContextType extends AuthState {
   refreshProfile: () => Promise<void>;
 }
+// Firebase client errors meaning the account's session has ended for good.
+const SESSION_ENDED = new Set([
+  "auth/user-token-expired",
+  "auth/user-disabled",
+  "auth/user-not-found",
+  "auth/invalid-user-token",
+]);
 const AuthContext = createContext<AuthContextType>({
   user: null,
   profile: null,
@@ -39,11 +46,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setState({ user, profile: null, loading: !!user, profileError: false });
     if (!user) return;
     try {
-      const token = await user.getIdToken();
-      const response = await fetch("/api/profile", {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: "no-store",
-      });
+      const fetchProfile = (token: string) =>
+        fetch("/api/profile", {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: "no-store",
+        });
+      let response = await fetchProfile(await user.getIdToken());
+      if (response.status === 401) {
+        // The server rejects revoked tokens (after a password reset, say), while the
+        // browser keeps its cached token for up to an hour. Refresh once. Sign out only
+        // on a definite answer that the session is gone, so the person can sign in again
+        // instead of being stuck on an error that "Retry" cannot clear; a network or
+        // service problem keeps the Retry screen.
+        let revoked = false,
+          fresh: string | null = null;
+        try {
+          fresh = await user.getIdToken(true);
+        } catch (error) {
+          revoked = SESSION_ENDED.has((error as { code?: string }).code ?? "");
+        }
+        if (fresh) {
+          response = await fetchProfile(fresh);
+          if (response.status === 401)
+            revoked =
+              (
+                await response
+                  .clone()
+                  .json()
+                  .catch(() => ({}))
+              )?.error === "sessionRevoked";
+        }
+        if (revoked) {
+          if (request === version.current) await signOut(auth).catch(() => {});
+          return;
+        }
+      }
       if (!response.ok && response.status !== 404)
         throw new Error("profileError");
       const profile = response.ok

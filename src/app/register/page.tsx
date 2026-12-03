@@ -94,26 +94,34 @@ export default function RegisterPage() {
     setLoading(false);
   };
 
-  if (authLoading) return <p>{t("common.loading")}</p>;
+  if (authLoading)
+    return <p className="text-center text-muted">{t("common.loading")}</p>;
   if (profileError)
     return (
-      <div>
-        {t("fix.profileError")}{" "}
-        <button onClick={() => void refreshProfile()}>{t("fix.retry")}</button>
+      <div className="page-medium notice notice-error flex items-center justify-between gap-md">
+        <span>{t("fix.profileError")}</span>
+        <button
+          className="btn btn-secondary"
+          onClick={() => void refreshProfile()}
+        >
+          {t("fix.retry")}
+        </button>
       </div>
     );
   return (
-    <div className="flex justify-center">
-      <div className="card" style={{ width: "100%", maxWidth: "500px" }}>
-        <h1 className="text-2xl font-bold mb-md text-center">
-          {t("register.title")}
-        </h1>
+    <div className="page-medium">
+      <div className="card">
+        <h1 className="card-title mb-lg">{t("register.title")}</h1>
         {error && (
-          <div className="bg-red-100 text-red-700 p-sm rounded mb-md text-sm">
+          <p className="notice notice-error mb-md" role="alert">
             {error}
-          </div>
+          </p>
         )}
-        {signedInUser && <p role="status">{t("fix.recovery")}</p>}
+        {signedInUser && (
+          <p className="notice mb-md" role="status">
+            {t("fix.recovery")}
+          </p>
+        )}
         <form onSubmit={handleRegister} className="flex flex-col gap-md">
           <div className="flex gap-md">
             <div className="flex-1">
@@ -256,17 +264,21 @@ export default function RegisterPage() {
             </div>
           </div>
 
-          <button type="submit" className="btn btn-primary" disabled={loading}>
+          <button
+            type="submit"
+            className="btn btn-primary btn-block mt-sm"
+            disabled={loading}
+          >
             {loading ? t("register.registering") : t("common.register")}
           </button>
         </form>
-        <p className="text-center mt-md text-sm">
-          {t("register.alreadyHaveAccount")}{" "}
-          <Link href="/login" className="text-blue-600 hover:underline">
-            {t("register.loginHere")}
-          </Link>
-        </p>
       </div>
+      <p className="text-center mt-lg text-muted">
+        {t("register.alreadyHaveAccount")}{" "}
+        <Link href="/login" className="link">
+          {t("register.loginHere")}
+        </Link>
+      </p>
     </div>
   );
 }

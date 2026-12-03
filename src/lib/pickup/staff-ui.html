@@ -10,8 +10,8 @@
           system-ui,
           -apple-system,
           sans-serif;
-        color: #173e34;
-        background: #f5f6ef;
+        color: #15313d;
+        background: #f3f6f7;
         font-size: 17px;
       }
       * {
@@ -20,8 +20,9 @@
       body {
         margin: 0;
       }
+      /* The logo's own navy, so the logo sits seamlessly in the header. */
       header {
-        background: #173e34;
+        background: #204b5e;
         color: white;
         padding: 22px max(22px, calc((100vw - 1160px) / 2));
         display: flex;
@@ -34,13 +35,13 @@
       }
       header small {
         display: block;
-        color: #c5dac7;
+        color: #c4d6de;
         margin-top: 5px;
       }
       .pill {
         border-radius: 30px;
-        background: #e5edba;
-        color: #26452a;
+        background: #a3cb5b;
+        color: #204b5e;
         padding: 8px 14px;
         font-size: 14px;
         white-space: nowrap;
@@ -60,7 +61,7 @@
         margin: 0 0 14px;
       }
       .muted {
-        color: #5b6f68;
+        color: #566b76;
       }
       .toolbar {
         display: flex;
@@ -86,35 +87,35 @@
       select,
       textarea {
         width: 100%;
-        border: 1px solid #a7b9ae;
+        border: 1px solid #a3b5be;
         background: white;
         padding: 13px;
-        color: #173e34;
+        color: #15313d;
         min-height: 50px;
       }
       button {
-        border: 1px solid #a7b9ae;
+        border: 1px solid #a3b5be;
         padding: 13px 18px;
         background: white;
-        color: #173e34;
+        color: #15313d;
         cursor: pointer;
         min-height: 50px;
         font-weight: 650;
       }
       button:hover {
-        background: #edf3e5;
+        background: #eef5e2;
       }
       button:disabled {
         opacity: 0.5;
         cursor: wait;
       }
       button.primary {
-        background: #22634e;
+        background: #204b5e;
         color: white;
-        border-color: #22634e;
+        border-color: #204b5e;
       }
       button.primary:hover {
-        background: #174c3a;
+        background: #173847;
       }
       .search {
         flex: 1;
@@ -126,7 +127,7 @@
       .stats {
         display: flex;
         gap: 25px;
-        border-top: 1px solid #d6dfd1;
+        border-top: 1px solid #d4dee3;
         padding: 18px 0;
       }
       .stats b {
@@ -139,7 +140,7 @@
         gap: 24px;
       }
       .panel {
-        border: 1px solid #d6dfd1;
+        border: 1px solid #d4dee3;
         background: white;
         border-radius: 16px;
         padding: 22px;
@@ -153,7 +154,7 @@
         align-items: center;
         gap: 12px;
         padding: 15px 4px;
-        border-bottom: 1px solid #e4e9df;
+        border-bottom: 1px solid #e3eaed;
       }
       .row:last-child {
         border: 0;
@@ -178,7 +179,7 @@
         margin-top: 6px;
       }
       .row.selected {
-        background: #edf3e5;
+        background: #eef5e2;
         border-radius: 10px;
       }
       .status {
@@ -186,7 +187,7 @@
         font-size: 13px;
         border-radius: 6px;
         padding: 4px 7px;
-        background: #edf1e8;
+        background: #edf2f4;
       }
       .status.warn {
         background: #fff0d0;
@@ -194,11 +195,11 @@
       }
       .label {
         background: white;
-        border: 2px dashed #a6b5aa;
+        border: 2px dashed #a3b5be;
         border-radius: 8px;
         padding: 22px;
         margin: 20px 0;
-        color: #17271f;
+        color: #15313d;
       }
       .label b {
         display: block;
@@ -221,7 +222,7 @@
       .notice {
         padding: 14px 17px;
         border-radius: 10px;
-        background: #e7eddd;
+        background: #eef5e2;
         margin-bottom: 18px;
         line-height: 1.5;
       }
@@ -230,7 +231,7 @@
         color: #713d15;
       }
       .job {
-        border-top: 1px solid #d6dfd1;
+        border-top: 1px solid #d4dee3;
         margin-top: 18px;
         padding-top: 15px;
         font-size: 14px;
@@ -257,7 +258,7 @@
       }
       .empty {
         padding: 35px 8px;
-        color: #5b6f68;
+        color: #566b76;
         text-align: center;
       }
       details {
@@ -271,7 +272,7 @@
       button:focus-visible,
       input:focus-visible,
       select:focus-visible {
-        outline: 3px solid #c78e32;
+        outline: 3px solid #2f6f8c;
         outline-offset: 2px;
       }
       @media (max-width: 740px) {
@@ -317,7 +318,7 @@
         margin-top: 22px;
       }
       .views button[aria-pressed="true"] {
-        background: #173e34;
+        background: #204b5e;
         color: white;
       }
       .queue {
@@ -326,8 +327,8 @@
         gap: 16px;
       }
       .ticket {
-        border: 1px solid #c5d4c9;
-        border-top: 5px solid #22634e;
+        border: 1px solid #cfdbe1;
+        border-top: 5px solid #204b5e;
         border-radius: 12px;
         padding: 20px;
         background: white;
@@ -418,15 +419,15 @@
         font-weight: 750;
         letter-spacing: 6px;
         text-align: center;
-        border: 2px solid #a7b9ae;
+        border: 2px solid #a3b5be;
         border-radius: 10px;
         padding: 6px;
         background: white;
         font-variant-numeric: tabular-nums;
       }
       .numberDisplay.complete {
-        border-color: #22634e;
-        background: #edf3e5;
+        border-color: #204b5e;
+        background: #eef5e2;
       }
       .keypad {
         display: grid;
@@ -478,13 +479,13 @@
         font-weight: 800;
       }
       .labelLine {
-        border: 3px solid #17271f;
+        border: 3px solid #15313d;
         padding: 4px 12px;
         font-weight: 800;
         font-size: 20px;
       }
       .labelLine.orange {
-        background: #17271f;
+        background: #15313d;
         color: white;
       }
       .ticket.line-blue {
@@ -507,10 +508,10 @@
         flex: 0 0 auto;
       }
       .walkInButton {
-        border: 2px dashed #22634e;
+        border: 2px dashed #204b5e;
       }
       .labelBar {
-        background: #17271f;
+        background: #15313d;
         color: white;
         font-weight: 800;
         text-align: center;
@@ -562,14 +563,422 @@
       .printAlert button {
         margin: 0 8px 0 0;
       }
+      fieldset label {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-size: 18px;
+        margin: 8px 0;
+      }
+      fieldset input[type="checkbox"] {
+        width: 28px;
+        height: 28px;
+        min-height: 28px;
+        flex: none;
+        margin: 0;
+      }
+      /* Coordinator workspace (see docs/pickup-labels/coordinator-experience-spec.md §4). */
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .brand .logo {
+        flex: none;
+        border-radius: 8px;
+      }
+      .identity {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+      .identity .pill {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 42vw;
+      }
+      header button.signOut {
+        flex: none;
+        white-space: nowrap;
+        min-height: 40px;
+        padding: 8px 14px;
+        font-size: 14px;
+        background: transparent;
+        color: white;
+        border-color: rgba(255, 255, 255, 0.5);
+      }
+      header button.signOut:hover {
+        background: rgba(255, 255, 255, 0.12);
+      }
+      body.manageMode .workOnly,
+      body.manageMode #lineToggle,
+      body.manageMode .stats,
+      body.manageMode #freshness,
+      body.manageMode #emptyEvent,
+      body.manageMode .intro,
+      body.manageMode .footnote {
+        display: none !important;
+      }
+      /* Step-by-step setup on the left; devices, people and attendance stacked right. */
+      .cards {
+        display: grid;
+        grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+        gap: 20px;
+        align-items: start;
+      }
+      .cards > .card:first-child {
+        grid-row: span 3;
+      }
+      @media (max-width: 900px) {
+        .cards {
+          grid-template-columns: 1fr;
+        }
+        .cards > .card:first-child {
+          grid-row: auto;
+        }
+      }
+      .card {
+        background: white;
+        border: 1px solid #d4dee3;
+        border-radius: 16px;
+        padding: 22px;
+        box-shadow:
+          0 1px 2px rgba(21, 49, 61, 0.06),
+          0 8px 24px rgba(21, 49, 61, 0.06);
+      }
+      .card > h2 {
+        font-size: 20px;
+        margin: 0 0 4px;
+      }
+      .card > .lede {
+        margin: 0 0 16px;
+        color: #566b76;
+        font-size: 15px;
+      }
+      .card h3 {
+        font-size: 16px;
+        margin: 18px 0 8px;
+      }
+      .step {
+        display: flex;
+        gap: 12px;
+        padding: 14px 0;
+        border-top: 1px solid #e3eaed;
+      }
+      .step:first-of-type {
+        border-top: 0;
+        padding-top: 4px;
+      }
+      .stepNumber {
+        flex: none;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: #eef5e2;
+        color: #204b5e;
+        font-weight: 750;
+        font-size: 15px;
+        display: grid;
+        place-items: center;
+      }
+      .stepBody {
+        flex: 1;
+        min-width: 0;
+      }
+      .stepBody > h3 {
+        margin: 2px 0 8px;
+      }
+      .stepBody .actions {
+        margin-top: 10px;
+      }
+      .stepBody select,
+      .stepBody input {
+        margin-bottom: 10px;
+      }
+      .check {
+        display: flex;
+        gap: 10px;
+        align-items: baseline;
+        padding: 6px 0;
+        font-size: 15px;
+      }
+      .check p {
+        margin: 0;
+      }
+      .check .detail {
+        color: #566b76;
+        font-size: 14px;
+      }
+      .chip {
+        flex: none;
+        display: inline-block;
+        border-radius: 30px;
+        padding: 3px 10px;
+        font-size: 13px;
+        font-weight: 700;
+        background: #eef5e2;
+        color: #204b5e;
+      }
+      .chip.bad {
+        background: #fbeae6;
+        color: #a2321f;
+      }
+      .chip.muted {
+        background: #eef1f3;
+        color: #566b76;
+      }
+      .pin {
+        border: 2px dashed #204b5e;
+        border-radius: 14px;
+        background: #f6f9f1;
+        padding: 18px;
+        margin: 14px 0 4px;
+        text-align: center;
+      }
+      .pin b {
+        display: block;
+        font-size: 44px;
+        letter-spacing: 6px;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.1;
+      }
+      .pin p {
+        margin: 6px 0 0;
+        font-size: 14px;
+      }
+      .openEvents {
+        margin-top: 20px;
+        padding-top: 16px;
+        border-top: 1px solid #e3eaed;
+      }
+      .openEvents h4 {
+        margin: 0 0 4px;
+        font-size: 15px;
+      }
+      .person-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 0;
+        border-top: 1px solid #e3eaed;
+      }
+      .person-row:first-child {
+        border-top: 0;
+      }
+      .person-row > div {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .person-row strong {
+        display: block;
+      }
+      .person-row span {
+        font-size: 14px;
+        color: #566b76;
+      }
+      .person-row button {
+        min-height: 40px;
+        padding: 8px 12px;
+        font-size: 14px;
+      }
+      .person-row.revoked {
+        opacity: 0.55;
+      }
+      .inline {
+        display: flex;
+        gap: 10px;
+        align-items: stretch;
+      }
+      .inline input {
+        flex: 1;
+        min-width: 0;
+      }
+      .inline button {
+        flex: none;
+      }
+      .coordinatorLink a {
+        color: #204b5e;
+        font-weight: 600;
+      }
+      .pin.expired {
+        opacity: 0.5;
+        border-color: #a3b5be;
+      }
+      .tabShort {
+        display: none;
+      }
+      .phoneOnly {
+        display: none;
+      }
+      /* Phone fallback when car-line Wi-Fi does not reach: one task per screen. */
+      @media (max-width: 600px) {
+        .phoneOnly {
+          display: block;
+        }
+        header {
+          padding: 10px 16px;
+        }
+        main {
+          padding: 12px 16px 24px;
+        }
+        header small,
+        .toolbar .event.singleEvent,
+        .coordinatorLink,
+        .intro,
+        .footnote,
+        .advanceTools,
+        #selectionInfo,
+        .row > input[type="checkbox"] {
+          display: none;
+        }
+        .views {
+          margin: 0 0 10px;
+          display: grid;
+          grid-auto-flow: column;
+          grid-auto-columns: 1fr;
+          gap: 8px;
+        }
+        .tabLong {
+          display: none;
+        }
+        .tabShort {
+          display: inline;
+        }
+        .cards {
+          grid-template-columns: 1fr;
+          gap: 12px;
+        }
+        .card {
+          padding: 16px;
+        }
+        .identity .pill {
+          display: none;
+        }
+        .inline {
+          flex-direction: column;
+        }
+        .views button {
+          min-height: 44px;
+          padding: 8px 10px;
+          font-size: 15px;
+        }
+        .lineToggle {
+          margin: 0 0 6px;
+        }
+        .lineToggle .line {
+          min-width: 0;
+          min-height: 48px;
+          padding: 8px 10px;
+          font-size: 18px;
+        }
+        .toolbar {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 10px;
+          margin: 10px 0;
+        }
+        .toolbar > * {
+          min-width: 0;
+        }
+        .toolbar .search {
+          grid-column: 1 / -1;
+          order: -1;
+        }
+        .toolbar .search input {
+          font-size: 20px;
+          min-height: 56px;
+        }
+        .toolbar .event {
+          grid-column: 1 / -1;
+          order: 1;
+        }
+        .toolbar button {
+          padding: 10px;
+          font-size: 16px;
+        }
+        .stats {
+          margin: 6px 0;
+        }
+        .layout {
+          gap: 12px;
+        }
+        .panel {
+          padding: 12px;
+        }
+        .list {
+          max-height: none;
+        }
+        .row {
+          padding: 6px 0;
+        }
+        .person {
+          padding: 10px 4px;
+          font-size: 19px;
+        }
+        /* A selected household takes the whole screen; Back returns to the list. */
+        body.phoneDetail .views,
+        body.phoneDetail .lineToggle,
+        body.phoneDetail .toolbar,
+        body.phoneDetail .stats,
+        body.phoneDetail #freshness,
+        body.phoneDetail #emptyEvent,
+        body.phoneDetail #checkinPanel > .panel:first-child {
+          display: none;
+        }
+        .backButton {
+          width: 100%;
+          margin: 0 0 12px;
+          text-align: left;
+        }
+        #detail .actions:has(> button.primary) {
+          position: sticky;
+          bottom: 0;
+          z-index: 5;
+          background: #fff;
+          margin: 12px -12px 0;
+          padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+          box-shadow: 0 -6px 12px rgba(21, 49, 61, 0.12);
+        }
+        #detail .actions:has(> button.primary) {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 8px;
+        }
+        #detail .actions > button {
+          margin: 0;
+          min-width: 0;
+          padding: 8px;
+          font-size: 15px;
+        }
+        #detail .actions > button.primary {
+          grid-column: 1 / -1;
+          width: 100%;
+          min-height: 60px;
+          font-size: 20px;
+        }
+      }
     </style>
   </head>
   <body data-coordinator="false">
     <header>
-      <div>
-        <strong>Front Range Food Source</strong><small>Pickup station</small>
+      <div class="brand">
+        <img
+          src="/brand/frfs-logo-160.png"
+          width="48"
+          height="48"
+          alt=""
+          class="logo"
+        />
+        <div>
+          <strong>Front Range Food Source</strong><small>Pickup station</small>
+        </div>
       </div>
-      <span class="pill" id="station">Connecting…</span>
+      <div class="identity">
+        <span class="pill" id="station">Connecting…</span>
+        <button id="signOut" class="signOut" hidden>Sign out</button>
+      </div>
     </header>
     <section
       id="deviceGate"
@@ -601,6 +1010,10 @@
         This authorizes check-in and printing only. Coordinator controls remain
         separate.
       </p>
+      <p class="small">
+        Coordinator? <a href="/pickup/manage">Sign in to manage pickup</a>
+        instead.
+      </p>
     </section>
     <main id="staffApp" hidden>
       <div
@@ -610,14 +1023,19 @@
         aria-live="assertive"
         hidden
       ></div>
-      <h1>Welcome them. Get packing.</h1>
-      <div class="muted">
+      <h1 class="intro">Welcome them. Get packing.</h1>
+      <div class="muted intro">
         Find a household, confirm their details, and send labels to the packing
         team.
       </div>
       <nav class="views" aria-label="Work area">
-        <button id="checkinView" aria-pressed="true">Car-line check-in</button
-        ><button id="packingView" aria-pressed="false">Packing station</button>
+        <button id="checkinView" aria-pressed="true">
+          <span class="tabLong">Car-line check-in</span
+          ><span class="tabShort">Check-in</span></button
+        ><button id="packingView" aria-pressed="false">
+          <span class="tabLong">Packing station</span
+          ><span class="tabShort">Packing</span></button
+        ><button id="manageView" aria-pressed="false" hidden>Manage</button>
       </nav>
       <div
         id="lineToggle"
@@ -633,11 +1051,11 @@
         <p id="lineHint" class="small lineHint"></p>
       </div>
       <div class="toolbar">
-        <div class="event">
+        <div class="event" id="eventField">
           <label for="event">Pickup event</label
           ><select id="event"></select>
         </div>
-        <div class="search">
+        <div class="search workOnly">
           <label for="search">Find a household</label
           ><input
             id="search"
@@ -646,14 +1064,12 @@
             autocomplete="off"
           />
         </div>
-        <button id="refresh">Refresh list</button>
-        <button id="addWalkIn" class="walkInButton">+ Pre-Packed Pickup</button>
+        <button id="refresh" class="workOnly">Refresh list</button>
+        <button id="addWalkIn" class="walkInButton workOnly">
+          + Pre-Packed Pickup
+        </button>
       </div>
       <div class="notice" id="emptyEvent" hidden></div>
-      <p class="small">
-        <a href="/pickup/manage">Coordinator sign-in and access management</a>
-      </p>
-      <div class="small muted" id="syncTime"></div>
       <div class="small muted freshness" id="freshness" role="status"></div>
       <div class="stats">
         <div><b id="total">0</b>households</div>
@@ -678,7 +1094,7 @@
             </select>
           </div>
           <div id="list" class="list"></div>
-          <details>
+          <details class="advanceTools">
             <summary>Print ahead of pickup</summary>
             <p class="small muted">
               Select households using the checkboxes. This prepares labels
@@ -696,53 +1112,6 @@
               ><button id="batch" class="primary">Print selected</button>
             </div>
           </details>
-          <details id="adminTools" hidden>
-            <summary>Coordinator tools</summary>
-            <p class="small muted">
-              Refresh from the configured source before pickup and after edits.
-              Needs-review records must be corrected at the source, then
-              refreshed.
-            </p>
-            <div class="actions">
-              <button id="sync">Refresh source data</button
-              ><button id="setup">Check setup</button>
-            </div>
-            <div id="setupResult" aria-live="polite"></div>
-            <details>
-              <summary>Attendance history in Google Sheets</summary>
-              <p class="small">
-                Updates attendance columns on the matching dated tabs in the
-                original response workbook. Original response columns stay
-                intact. Expected means no recorded check-in yet.
-              </p>
-              <div class="actions">
-                <button id="attendanceNow">Sync attendance now</button
-                ><button id="attendanceAuto">
-                  Enable automatic attendance sync
-                </button>
-              </div>
-              <p id="attendanceInfo" role="status"></p>
-            </details>
-            <details>
-              <summary>Church iPad access</summary>
-              <p class="small">
-                Authorize each church iPad once. Keep these codes private. Codes
-                expire after 10 minutes and work once.
-              </p>
-              <label for="newDeviceLabel">Device name</label
-              ><input
-                id="newDeviceLabel"
-                placeholder="Car-line iPad 1"
-                maxlength="80"
-              />
-              <div class="actions">
-                <button id="createDeviceCode">Create setup PIN</button
-                ><button id="loadDevices">View authorized iPads</button>
-              </div>
-              <p id="enrollmentCode" role="status"></p>
-              <div id="deviceList"></div>
-            </details>
-          </details>
         </section>
         <section class="panel" id="detail">
           <div class="empty">Select a household to check in.</div>
@@ -759,7 +1128,127 @@
         </p>
         <div class="queue" id="queue"></div>
       </section>
-      <p class="small muted">
+      <section id="managePanel" hidden aria-label="Manage pickup">
+        <div
+          id="sessionExpired"
+          class="notice error"
+          role="alert"
+          hidden
+        >
+          Your coordinator sign-in has expired.
+          <a href="/pickup/manage">Sign in again</a> to keep managing pickup.
+        </div>
+        <div class="cards">
+          <section class="card" aria-labelledby="readinessTitle">
+            <h2 id="readinessTitle">This week&rsquo;s pickup</h2>
+            <p class="lede">
+              Work top to bottom before doors open. Nothing here prints labels.
+            </p>
+            <div class="step">
+              <span class="stepNumber" aria-hidden="true">1</span>
+              <div class="stepBody">
+                <h3>Connections</h3>
+                <div id="setupChecks"><p class="small muted">Checking…</p></div>
+                <div class="actions">
+                  <button id="setup">Check again</button>
+                </div>
+              </div>
+            </div>
+            <div class="step">
+              <span class="stepNumber" aria-hidden="true">2</span>
+              <div class="stepBody">
+                <h3>Pickup event</h3>
+                <div id="setupResult" aria-live="polite"></div>
+              </div>
+            </div>
+            <div class="step">
+              <span class="stepNumber" aria-hidden="true">3</span>
+              <div class="stepBody">
+                <h3>Households</h3>
+                <p class="small muted">
+                  Import registrations from the source tab. Refresh again after
+                  edits to the sheet. Needs-review records must be corrected at
+                  the source, then refreshed.
+                </p>
+                <div class="small" id="syncTime"></div>
+                <div class="actions">
+                  <button id="sync" class="primary">Refresh source data</button>
+                </div>
+              </div>
+            </div>
+          </section>
+          <section class="card" aria-labelledby="devicesTitle">
+            <h2 id="devicesTitle">iPads &amp; phones</h2>
+            <p class="lede">
+              Pair each church device once. Volunteers never sign in.
+            </p>
+            <label for="newDeviceLabel">Device name</label>
+            <div class="inline">
+              <input
+                id="newDeviceLabel"
+                placeholder="Car-line iPad 1"
+                maxlength="80"
+              /><button id="createDeviceCode" class="primary">
+                Create pairing PIN
+              </button>
+            </div>
+            <div id="enrollmentCode" role="status" aria-live="polite"></div>
+            <h3>Paired devices</h3>
+            <div id="deviceList"><p class="small muted">Loading…</p></div>
+            <div class="actions">
+              <button id="loadDevices">Refresh device list</button>
+            </div>
+          </section>
+          <section
+            class="card"
+            id="coordinatorCard"
+            aria-labelledby="coordinatorsTitle"
+          >
+            <h2 id="coordinatorsTitle">Coordinators</h2>
+            <p class="lede" id="coordinatorLede">
+              People who can open Manage. Add someone by email; if they don&rsquo;t
+              have an account yet, one is created and they&rsquo;re emailed a link
+              to choose a password.
+            </p>
+            <div id="coordinatorAdmin">
+              <label for="coordinatorEmail">Email address</label>
+              <div class="inline">
+                <input
+                  id="coordinatorEmail"
+                  type="email"
+                  autocomplete="off"
+                  placeholder="name@example.org"
+                /><button id="addCoordinator" class="primary">
+                  Add coordinator
+                </button>
+              </div>
+              <div id="coordinatorInfo" role="status" aria-live="polite"></div>
+              <div id="coordinatorList"></div>
+            </div>
+            <p id="coordinatorReadOnly" class="small muted" hidden>
+              Only administrators can add or remove coordinators. Ask an
+              administrator if someone else needs access.
+            </p>
+          </section>
+          <section class="card" aria-labelledby="attendanceTitle">
+            <h2 id="attendanceTitle">Attendance in Google Sheets</h2>
+            <p class="lede">
+              Writes FRFS attendance columns on each matching dated response tab.
+              Original form answers stay intact. &ldquo;Expected&rdquo; means no
+              recorded check-in yet.
+            </p>
+            <div class="actions">
+              <button id="attendanceNow">Sync attendance now</button
+              ><button id="attendanceAuto">Turn on automatic sync</button>
+            </div>
+            <p id="attendanceInfo" class="small" role="status"></p>
+          </section>
+        </div>
+      </section>
+      <p class="small coordinatorLink" id="coordinatorLink">
+        <a href="/pickup/manage">Coordinator sign-in</a>
+      </p>
+      <p class="small muted footnote">
         Check-in sends labels straight to the printer at the packing station. If
         the app warns that a label may not have printed, ask the packing team
         before reprinting.
@@ -783,7 +1272,7 @@
       const coordinatorMode =
         document.body?.getAttribute("data-coordinator") === "true";
       // The server substitutes its build stamp on every page load.
-      const clientBuild = "hosted-2026-12-01.1";
+      const clientBuild = "hosted-2026-12-02.2";
       // Each iPad remembers its own car line; volunteers switch it only when they change lines.
       const lineStorageKey = "frfs_car_line_v1";
       const arrivalDrafts = new Map();
@@ -840,6 +1329,24 @@
         $("detail").replaceChildren();
         settings = null;
       }
+      // Coordinator work that reads Google Sheets or imports a whole tab can take minutes
+      // on the server; abandoning it after 15 seconds only invites a retry that collides
+      // with the still-running request. Staff calls keep the short timeout.
+      const LONG_METHODS = new Set([
+        "getSetupChecklist",
+        "previewSheetImport",
+        "syncResponses",
+        "syncAttendanceToSource",
+        "installAttendanceSync",
+        "grantCoordinator",
+      ]);
+      function timeoutSignal(ms) {
+        if (typeof AbortSignal.timeout === "function")
+          return AbortSignal.timeout(ms);
+        const controller = new AbortController();
+        setTimeout(() => controller.abort(), ms);
+        return controller.signal;
+      }
       async function rawPickupApi(method, ...args) {
         const response = await fetch("/api/pickup", {
           method: "POST",
@@ -847,7 +1354,7 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ method, args }),
           cache: "no-store",
-          signal: AbortSignal.timeout(15000),
+          signal: timeoutSignal(LONG_METHODS.has(method) ? 290000 : 15000),
         });
         let value;
         try {
@@ -866,6 +1373,8 @@
             paired = false;
             showDeviceGate("This iPad needs a new coordinator pairing PIN.");
           }
+          if (/^Coordinator (sign-in required|session expired)/.test(value.error))
+            $("sessionExpired").hidden = false;
           const error = new Error(
             value.error || "Could not reach the pickup service.",
           );
@@ -935,15 +1444,19 @@
                 " line",
             ),
           );
-          if (entry.owner !== owner)
+          // A request saved under another sign-in on this iPad (before a sign-out,
+          // re-pairing or expired session) is never sent automatically; whoever is
+          // signed in now can review it and send it under their own access.
+          const foreign = entry.owner !== owner;
+          if (foreign || entry.state === "review") {
             row.append(
               el(
                 "p",
-                "Different iPad authorization. Ask a coordinator to reconcile this saved request.",
+                foreign
+                  ? "Saved under a different sign-in on this iPad. Review it to send it now."
+                  : entry.error,
               ),
             );
-          else if (entry.state === "review") {
-            row.append(el("p", entry.error));
             const retry = el("button", "Review & retry " + entry.name);
             retry.onclick = async () => {
               try {
@@ -1000,6 +1513,25 @@
               }
             };
             row.append(retry);
+            const discard = el("button", "Discard " + entry.name);
+            discard.onclick = async () => {
+              if (
+                !confirm(
+                  "Discard the saved " +
+                    (entry.method === "addWalkIn" ? "walk-up" : "check-in") +
+                    " for " +
+                    entry.name +
+                    "? Only do this if the household was already entered again or no longer needs it. It will not be sent.",
+                )
+              )
+                return;
+              try {
+                await outbox.discard(entry.token);
+              } catch (e) {
+                note(e.message, true);
+              }
+            };
+            row.append(discard);
           } else
             row.append(
               el("p", entry.error || "Waiting for a server confirmation."),
@@ -1220,20 +1752,25 @@
               (filter === "attention" && needsAttention(r))),
         );
       }
+      function phoneLayout() {
+        return !!window.matchMedia?.("(max-width: 600px)").matches;
+      }
       function switchView(next) {
+        if (next === "manage" && !settings?.admin) next = "checkin";
         view = next;
         $("checkinPanel").hidden = view !== "checkin";
         $("packingPanel").hidden = view !== "packing";
+        $("managePanel").hidden = view !== "manage";
         $("lineToggle").hidden = view !== "checkin";
-        $("checkinView").setAttribute(
-          "aria-pressed",
-          String(view === "checkin"),
-        );
-        $("packingView").setAttribute(
-          "aria-pressed",
-          String(view === "packing"),
-        );
-        render();
+        document.body.classList.toggle("manageMode", view === "manage");
+        for (const [id, name] of [
+          ["checkinView", "checkin"],
+          ["packingView", "packing"],
+          ["manageView", "manage"],
+        ])
+          $(id).setAttribute("aria-pressed", String(view === name));
+        if (view === "manage") openManage();
+        else render();
       }
       function renderQueue() {
         const arrivals = visible()
@@ -1831,6 +2368,7 @@
             button.onclick = () => {
               current = r.id;
               render();
+              if (phoneLayout()) window.scrollTo?.(0, 0);
             };
             row.append(checkbox, button);
             $("list").append(row);
@@ -1871,6 +2409,20 @@
         box.replaceChildren();
         const r = records.find((r) => r.id === current);
         detailId = current;
+        document.body?.classList.toggle(
+          "phoneDetail",
+          view === "checkin" && (!!r || (current === WALKIN && !!walkInDraft)),
+        );
+        if (r || (current === WALKIN && walkInDraft)) {
+          const back = el("button", "← Back to list", "phoneOnly backButton");
+          back.onclick = () => {
+            if (current === WALKIN) walkInDraft = null;
+            current = null;
+            render();
+            window.scrollTo?.(0, 0);
+          };
+          box.append(back);
+        }
         if (current === WALKIN && walkInDraft) {
           renderWalkIn(box, draft);
           return;
@@ -2068,10 +2620,30 @@
           box.append(job);
         });
       }
-      async function refresh() {
+      async function refresh(retried) {
         // Only the newest read is applied, so a slow background read cannot undo a check-in.
         const seq = ++readSeq;
-        const data = await api("listRegistrations", $("event").value);
+        let data;
+        try {
+          data = await api("listRegistrations", $("event").value);
+        } catch (e) {
+          // A coordinator closed this event: move this iPad to the events still open.
+          if (retried || !/Select an enabled pickup event/.test(e.message)) throw e;
+          const closed =
+            settings?.events?.find((x) => x.id === $("event").value)?.label ||
+            "That pickup";
+          settings = await api("getStation");
+          fillEventPicker();
+          current = null;
+          selected.clear();
+          if (!settings.events.length) {
+            records = [];
+            render();
+            throw new Error(closed + " was closed. A coordinator must open a pickup event.");
+          }
+          note(closed + " was closed by a coordinator. Showing " + settings.events[0].label + ".");
+          return refresh(true);
+        }
         if (seq !== readSeq) return;
         records = data;
         $("emptyEvent").hidden = records.length > 0;
@@ -2306,26 +2878,30 @@
         }
       }
       function renderSetup() {
+        const checks = $("setupChecks");
+        checks.replaceChildren();
+        setupSnapshot.checks.forEach((c) => {
+          const row = el("div", undefined, "check"),
+            text = el("div");
+          text.append(el("p", c.label), el("p", c.detail, "detail"));
+          row.append(
+            el("span", c.ok ? "Ready" : "Needs setup", "chip" + (c.ok ? "" : " bad")),
+            text,
+          );
+          checks.append(row);
+        });
         const box = $("setupResult");
         box.replaceChildren();
-        box.append(el("h3", "Setup checklist"));
-        setupSnapshot.checks.forEach((c) =>
+        if (!setupSnapshot.tabs.length) {
           box.append(
             el(
               "p",
-              (c.ok ? "Ready: " : "Needs setup: ") + c.label + " — " + c.detail,
-              "notice" + (c.ok ? "" : " error"),
+              "No source tabs are available yet. Fix the Google response workbook connection above, then check again.",
+              "small muted",
             ),
-          ),
-        );
-        if (!setupSnapshot.tabs.length) return;
-        box.append(
-          el(
-            "p",
-            "Choose the intended pickup tab and verify its date. Enabling it does not import responses or print labels. Existing events and history are retained.",
-            "small",
-          ),
-        );
+          );
+          return;
+        }
         const tabLabel = el("label", "Source pickup tab");
         tabLabel.htmlFor = "setupTab";
         const choice = el("select");
@@ -2356,9 +2932,9 @@
         );
         if (selectedEvent) choice.value = String(selectedEvent.sourceSheetId);
         fillLabel();
-        const save = el("button", "Enable this pickup event");
+        const save = el("button", "Enable this pickup event", "primary");
         save.onclick = saveSetupEvent;
-        const preview = el("button", "Preview source import");
+        const preview = el("button", "Preview import");
         preview.onclick = async () => {
           if (busy) return;
           setBusy(true);
@@ -2399,7 +2975,108 @@
         };
         const output = el("div");
         output.id = "importPreview";
-        box.append(tabLabel, choice, label, input, save, preview, output);
+        const buttons = el("div", undefined, "actions");
+        buttons.append(save, preview);
+        box.append(
+          el(
+            "p",
+            "Choose this week's source tab and check its date. Enabling it does not import responses or print labels. Existing events and history are kept.",
+            "small muted",
+          ),
+          tabLabel,
+          choice,
+          label,
+          input,
+          buttons,
+          output,
+        );
+        renderOpenEvents(box);
+      }
+      // Open events with a Close button, so old pickups stop showing on iPads.
+      function renderOpenEvents(box) {
+        if (!setupSnapshot.events.length) return;
+        const wrap = el("div", undefined, "openEvents");
+        wrap.append(el("h4", "Open pickup events"));
+        setupSnapshot.events.forEach((e) => {
+          const row = el("div", undefined, "person-row"),
+            info = el("div");
+          info.append(
+            el("strong", e.label),
+            el(
+              "span",
+              (e.pickupDate ? "Pickup " + e.pickupDate + " · " : "") +
+                "Tab " +
+                (e.sourceTitle || e.sourceSheetId),
+            ),
+          );
+          const close = el("button", "Close event");
+          close.setAttribute("aria-label", "Close pickup event " + e.label);
+          close.onclick = () => retireEvent(e);
+          row.append(info, close);
+          wrap.append(row);
+        });
+        wrap.append(
+          el(
+            "p",
+            "Close a pickup once it's over. Staff stop seeing it; its households and attendance stay saved and still export. Enable the same tab again to reopen it.",
+            "small muted",
+          ),
+        );
+        box.append(wrap);
+      }
+      async function retireEvent(e) {
+        if (
+          busy ||
+          !confirm(
+            "Close pickup “" +
+              e.label +
+              "”? iPads and phones will stop showing it. Attendance already recorded is kept and still saved to the sheet.",
+          )
+        )
+          return;
+        setBusy(true);
+        try {
+          const result = await api("retirePickupEvent", {
+            eventId: e.id,
+            configVersion: setupSnapshot.configVersion,
+          });
+          await reloadEvents();
+          setupSnapshot = await api("getSetupChecklist");
+          renderSetup();
+          note(result.message);
+        } catch (err) {
+          note(err.message, true);
+        } finally {
+          setBusy(false);
+        }
+      }
+      // Re-read events after setup changes and keep the current selection when it still exists.
+      async function reloadEvents(selectId) {
+        const previous = selectId || $("event").value;
+        settings = await api("getStation");
+        fillEventPicker();
+        if (settings.events.some((e) => e.id === previous))
+          $("event").value = previous;
+        current = null;
+        selected.clear();
+        if (settings.events.length) await refresh();
+        else {
+          records = [];
+          render();
+        }
+      }
+      function fillEventPicker() {
+        $("event").replaceChildren();
+        settings.events.forEach((e) => {
+          const option = el("option", e.label);
+          option.value = e.id;
+          $("event").append(option);
+        });
+        // Phones hide the event picker when there is nothing to choose.
+        $("eventField").classList.toggle(
+          "singleEvent",
+          settings.events.length < 2,
+        );
       }
       async function loadSetup() {
         if (busy) return;
@@ -2435,17 +3112,7 @@
             label,
             configVersion: setupSnapshot.configVersion,
           });
-          settings = await api("getStation");
-          $("event").replaceChildren();
-          settings.events.forEach((e) => {
-            const option = el("option", e.label);
-            option.value = e.id;
-            $("event").append(option);
-          });
-          $("event").value = result.eventId;
-          current = null;
-          selected.clear();
-          await refresh();
+          await reloadEvents(result.eventId);
           setupSnapshot = await api("getSetupChecklist");
           renderSetup();
           note(result.message);
@@ -2607,31 +3274,44 @@
           setBusy(false);
         }
       }
+      function shortDate(iso) {
+        if (!iso) return "never";
+        const d = new Date(iso),
+          today = new Date();
+        return d.toDateString() === today.toDateString()
+          ? "today " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+          : d.toLocaleDateString();
+      }
       async function loadDevices() {
         const devices = await api("listDeviceAccess");
         $("deviceList").replaceChildren();
         if (!devices.length)
-          $("deviceList").append(el("p", "No enrolled devices."));
+          $("deviceList").append(
+            el("p", "No devices paired yet. Create a PIN above for each iPad or phone.", "small muted"),
+          );
         devices.forEach((d) => {
-          const row = el("div", undefined, "job");
-          row.append(
+          const row = el("div", undefined, "person-row" + (d.revokedAt ? " revoked" : "")),
+            info = el("div");
+          info.append(
             el("strong", d.label),
             el(
-              "p",
+              "span",
               d.revokedAt
-                ? "Revoked"
-                : "Expires " + new Date(d.expiresAt).toLocaleDateString(),
+                ? "Removed " + shortDate(d.revokedAt)
+                : "Paired " + shortDate(d.createdAt) + " · last used " + shortDate(d.lastSeenAt),
             ),
           );
+          row.append(info);
           if (!d.revokedAt) {
-            const revoke = el("button", "Revoke this iPad");
+            const revoke = el("button", "Remove");
+            revoke.setAttribute("aria-label", "Remove " + d.label);
             revoke.onclick = async () => {
               if (
                 busy ||
                 !confirm(
-                  "Revoke " +
+                  "Remove " +
                     d.label +
-                    "? It will need a new setup code. Jobs already sent are not canceled.",
+                    "? It will need a new pairing PIN. Labels already sent are not canceled.",
                 )
               )
                 return;
@@ -2639,7 +3319,7 @@
               try {
                 await api("revokeDevice", d.id);
                 await loadDevices();
-                note("Device access revoked for future requests.");
+                note("Device removed. It can no longer check people in.");
               } catch (e) {
                 note(e.message, true);
               } finally {
@@ -2647,25 +3327,185 @@
               }
             };
             row.append(revoke);
-          }
+          } else row.append(el("span", "Removed", "chip muted"));
           $("deviceList").append(row);
         });
+      }
+      let pinTimer = null;
+      function showPin(result) {
+        clearInterval(pinTimer);
+        const box = $("enrollmentCode"),
+          digits = String(result.code),
+          until = new Date(result.expiresAt).getTime(),
+          panel = el("div", undefined, "pin"),
+          countdown = el("p", "");
+        panel.append(
+          el("p", "PIN for " + result.label),
+          el("b", digits.slice(0, 3) + " " + digits.slice(3)),
+          countdown,
+          el(
+            "p",
+            "On the iPad or phone, open " +
+              location.origin +
+              "/pickup and enter this PIN. It works once.",
+          ),
+        );
+        box.replaceChildren(panel);
+        const tick = () => {
+          const left = Math.max(0, Math.round((until - Date.now()) / 1000));
+          countdown.textContent = left
+            ? "Expires in " + Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0")
+            : "Expired. Create a new PIN.";
+          if (!left) {
+            clearInterval(pinTimer);
+            panel.className = "pin expired";
+            loadDevices().catch(() => {});
+          }
+        };
+        tick();
+        pinTimer = setInterval(tick, 1000);
+      }
+      function renderCoordinators(data) {
+        const list = $("coordinatorList");
+        list.replaceChildren();
+        const people = [
+          ...data.administrators.map((p) => ({ ...p, admin: true })),
+          ...data.coordinators,
+        ];
+        people.forEach((p) => {
+          const row = el("div", undefined, "person-row"),
+            info = el("div");
+          info.append(
+            el("strong", p.email || "(account deleted)"),
+            el(
+              "span",
+              p.admin
+                ? "Administrator · always has access"
+                : "Coordinator" + (p.grantedAt ? " · added " + shortDate(p.grantedAt) : ""),
+            ),
+          );
+          row.append(info);
+          if (!p.admin) {
+            const remove = el("button", "Remove access");
+            remove.setAttribute("aria-label", "Remove access for " + (p.email || p.uid));
+            remove.onclick = async () => {
+              if (
+                busy ||
+                !confirm(
+                  "Remove coordinator access for " +
+                    (p.email || "this account") +
+                    "? Their account is kept; they just can't open Manage.",
+                )
+              )
+                return;
+              setBusy(true);
+              try {
+                const result = await api("revokeCoordinator", { uid: p.uid });
+                $("coordinatorInfo").replaceChildren(el("p", result.message, "notice"));
+                await loadCoordinators();
+              } catch (e) {
+                $("coordinatorInfo").replaceChildren(el("p", e.message, "notice error"));
+              } finally {
+                setBusy(false);
+              }
+            };
+            row.append(remove);
+          } else row.append(el("span", "Admin", "chip"));
+          list.append(row);
+        });
+      }
+      async function loadCoordinators() {
+        renderCoordinators(await api("listCoordinators"));
+      }
+      async function addCoordinator() {
+        if (busy) return;
+        const email = $("coordinatorEmail").value.trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          $("coordinatorInfo").replaceChildren(
+            el("p", "Enter the person's email address.", "notice error"),
+          );
+          return;
+        }
+        setBusy(true);
+        try {
+          const result = await api("grantCoordinator", { email });
+          const box = el("div", undefined, "notice");
+          box.append(el("p", result.message));
+          if (result.setPasswordLink) {
+            const link = el("input");
+            link.value = result.setPasswordLink;
+            link.readOnly = true;
+            link.setAttribute("aria-label", "Set-password link");
+            const copy = el("button", "Copy link");
+            copy.onclick = () =>
+              navigator.clipboard?.writeText(result.setPasswordLink).then(
+                () => (copy.textContent = "Copied"),
+                () => {},
+              );
+            box.append(link, copy);
+          }
+          $("coordinatorInfo").replaceChildren(box);
+          $("coordinatorEmail").value = "";
+          await loadCoordinators();
+        } catch (e) {
+          $("coordinatorInfo").replaceChildren(el("p", e.message, "notice error"));
+        } finally {
+          setBusy(false);
+        }
+      }
+      let manageLoaded = false;
+      // First visit to Manage loads its cards; later visits keep what is shown.
+      async function openManage() {
+        if (manageLoaded || view !== "manage") return;
+        // Startup or another action is running; load as soon as it finishes.
+        if (busy) return void setTimeout(openManage, 250);
+        manageLoaded = true;
+        setBusy(true);
+        try {
+          const loads = [
+            api("getSetupChecklist").then((snapshot) => {
+              setupSnapshot = snapshot;
+              renderSetup();
+            }),
+            loadDevices(),
+          ];
+          if (settings.owner) loads.push(loadCoordinators());
+          const failed = (await Promise.allSettled(loads)).find(
+            (r) => r.status === "rejected",
+          );
+          if (failed) note(failed.reason.message, true);
+        } finally {
+          setBusy(false);
+        }
+      }
+      async function signOut() {
+        if (busy) return;
+        setBusy(true);
+        try {
+          await fetch("/api/pickup/session", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "logout" }),
+          });
+        } catch (_) {}
+        // A paired church iPad returns to volunteer check-in; anything else to sign-in.
+        location.assign(paired ? "/pickup" : "/pickup/manage?signedOut=1");
       }
       $("enroll").onclick = enrollThisDevice;
       $("createDeviceCode").onclick = async () => {
         if (busy) return;
+        if (!$("newDeviceLabel").value.trim()) {
+          note("Name the device first, for example “Car-line iPad 2”.", true);
+          return;
+        }
         setBusy(true);
         try {
           const result = await api("createDeviceEnrollment", {
             label: $("newDeviceLabel").value,
           });
-          $("enrollmentCode").textContent =
-            result.label +
-            " — PIN " +
-            result.code +
-            " — works once, expires " +
-            new Date(result.expiresAt).toLocaleTimeString() +
-            ". Pairing attempts are rate limited.";
+          showPin(result);
+          $("newDeviceLabel").value = "";
         } catch (e) {
           note(e.message, true);
         } finally {
@@ -2707,6 +3547,9 @@
         };
       }
       $("setup").onclick = loadSetup;
+      $("manageView").onclick = () => switchView("manage");
+      $("signOut").onclick = signOut;
+      $("addCoordinator").onclick = addCoordinator;
       $("sync").onclick = async () => {
         if (busy) return;
         setBusy(true);
@@ -2759,14 +3602,18 @@
       }, 30000);
       async function loadApplication() {
         settings = await api("getStation");
-        $("station").textContent = settings.deviceLabel || settings.station;
-        $("adminTools").hidden = !settings.admin;
-        $("event").replaceChildren();
-        settings.events.forEach((e) => {
-          const option = el("option", e.label);
-          option.value = e.id;
-          $("event").append(option);
-        });
+        $("station").textContent = settings.admin
+          ? (settings.email || "Coordinator") +
+            " · " +
+            (settings.owner ? "Administrator" : "Coordinator")
+          : settings.deviceLabel || settings.station;
+        $("manageView").hidden = !settings.admin;
+        $("signOut").hidden = !settings.admin;
+        $("coordinatorLink").hidden = !!settings.admin;
+        $("coordinatorAdmin").hidden = !settings.owner;
+        $("coordinatorReadOnly").hidden = !!settings.owner;
+        $("coordinatorLede").hidden = !settings.owner;
+        fillEventPicker();
         $("syncTime").textContent = settings.lastSync
           ? "Source refreshed " + new Date(settings.lastSync).toLocaleString()
           : "Source has not been imported yet";
@@ -2781,7 +3628,11 @@
         if (settings.events.length) {
           await refresh();
           reconnectCheckins();
-        } else note("A coordinator must configure a pickup event.", true);
+        } else if (!settings.admin)
+          note("A coordinator must configure a pickup event.", true);
+        // Coordinators arriving from sign-in land on Manage; everyone else on check-in.
+        if (settings.admin && (coordinatorMode || !settings.events.length))
+          switchView("manage");
       }
       const stationReady = (async () => {
         setBusy(true);
@@ -2789,7 +3640,7 @@
           const bootstrap = await api("getBootstrap");
           api("getBuild").then(renderBuild, () => renderBuild(null));
           paired = !!bootstrap.paired;
-          if (!paired && !coordinatorMode) {
+          if (!paired && !coordinatorMode && !bootstrap.coordinator) {
             showDeviceGate(
               "This browser has no saved iPad authorization. Open the same saved staff link in the same browser, outside Private Browsing, or ask for a new setup PIN.",
             );
@@ -2801,7 +3652,7 @@
           else {
             $("deviceGate").hidden = true;
             $("staffApp").hidden = false;
-            if (!coordinatorMode) $("adminTools").hidden = true;
+            if (!coordinatorMode) $("manageView").hidden = true;
             note(
               (coordinatorMode
                 ? "Could not connect. "

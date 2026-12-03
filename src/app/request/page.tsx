@@ -5,6 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import Link from "next/link";
 import { checklistConfig } from "@/lib/catalog";
 import { formatPickupDate } from "@/lib/dates";
+import { householdTotal } from "@/lib/schemas";
 import { message as errorMessage } from "@/lib/messages";
 import { useRouter } from "next/navigation";
 import { useLanguage } from "@/context/LanguageContext";
@@ -19,6 +20,8 @@ export default function RequestPage() {
   } = useAuth();
   const router = useRouter();
   const { t, language } = useLanguage();
+  // The server allows dietary counts up to the registered household size.
+  const householdSize = Math.max(1, householdTotal(profile?.familySize));
 
   const [isFormOpen, setIsFormOpen] = useState<boolean | null>(null);
   const [scheduleMessage, setScheduleMessage] = useState("");
@@ -277,33 +280,49 @@ export default function RequestPage() {
 
   if (profileError)
     return (
-      <div>
-        {t("fix.profileError")}{" "}
-        <button onClick={() => void refreshProfile()}>{t("fix.retry")}</button>
+      <div className="page-medium notice notice-error flex items-center justify-between gap-md">
+        <span>{t("fix.profileError")}</span>
+        <button
+          className="btn btn-secondary"
+          onClick={() => void refreshProfile()}
+        >
+          {t("fix.retry")}
+        </button>
       </div>
     );
   if (!authLoading && user && !profile)
-    return <Link href="/register">{t("fix.complete")}</Link>;
+    return (
+      <div className="page-medium card text-center">
+        <Link href="/register" className="btn btn-primary">
+          {t("fix.complete")}
+        </Link>
+      </div>
+    );
   if (authLoading || loadingSettings || checkLoading)
-    return <div className="text-center mt-md">{t("common.loading")}</div>;
+    return (
+      <p className="text-center text-muted mt-md">{t("common.loading")}</p>
+    );
 
   if (checkError)
     return (
-      <div role="alert">
-        {t("fix.checkError")}{" "}
-        <button onClick={() => setRetry((n) => n + 1)}>{t("fix.retry")}</button>
+      <div
+        className="page-medium notice notice-error flex items-center justify-between gap-md"
+        role="alert"
+      >
+        <span>{t("fix.checkError")}</span>
+        <button
+          className="btn btn-secondary"
+          onClick={() => setRetry((n) => n + 1)}
+        >
+          {t("fix.retry")}
+        </button>
       </div>
     );
   if (!isFormOpen) {
     return (
-      <div className="flex justify-center">
-        <div className="card text-center" style={{ maxWidth: "500px" }}>
-          <h2
-            className="text-xl font-bold mb-md"
-            style={{ color: "var(--color-secondary)" }}
-          >
-            {t("request.closedTitle")}
-          </h2>
+      <div className="page-medium">
+        <div className="card text-center">
+          <h1 className="card-title mb-sm">{t("request.closedTitle")}</h1>
           <p>{t("request.closedMessage")}</p>
           {scheduleMessage && (
             <p className="text-sm text-muted mt-sm">{scheduleMessage}</p>
@@ -321,11 +340,11 @@ export default function RequestPage() {
 
   if (hasOrdered) {
     return (
-      <div className="flex justify-center">
-        <div className="card text-center" style={{ maxWidth: "500px" }}>
-          <h2 className="text-xl font-bold mb-md text-green-700">
+      <div className="page-medium">
+        <div className="card text-center">
+          <h1 className="card-title mb-sm text-green-700">
             {t("request.successMessage")}
-          </h2>
+          </h1>
           <p>{t("request.alreadyOrdered")}</p>
           <button
             onClick={() => router.push("/")}
@@ -343,39 +362,28 @@ export default function RequestPage() {
     : "...";
 
   return (
-    <div className="flex justify-center">
-      <div
-        className={`card ${step === 2 ? "bg-green-50" : ""}`}
-        style={{ width: "100%", maxWidth: "800px" }}
-      >
-        <h1 className="text-2xl font-bold mb-md text-center">
-          {t("request.title")}
-        </h1>
+    <div className="page-wide">
+      <div className="card">
+        <p className="eyebrow">{step === 1 ? "1 / 2" : "2 / 2"}</p>
+        <h1 className="card-title mb-sm">{t("request.title")}</h1>
 
         {scheduleMessage && (
-          <div className="text-center text-sm text-muted mb-md">
-            {scheduleMessage}
-          </div>
+          <p className="text-sm text-muted mb-md">{scheduleMessage}</p>
         )}
 
         {/* Important Pickup Notice */}
-        <div className="bg-blue-50 border border-blue-200 p-md rounded mb-md text-blue-900">
-          <p className="font-medium mb-sm">
-            {t("request.pickupNotice")}
-            <span className="font-bold">{formattedPickupDate}</span>.
-          </p>
-        </div>
+        <p className="notice notice-info mb-md">
+          {t("request.pickupNotice")}
+          <span className="font-bold">{formattedPickupDate}</span>.
+        </p>
 
         {message && (
-          <div
-            className={`p-md mb-md rounded ${messageKind === "error" ? "bg-red-100 text-red-800" : "bg-green-100 text-green-800"}`}
-            style={{
-              backgroundColor: messageKind === "error" ? "#FEE2E2" : "#D1FAE5",
-              color: messageKind === "error" ? "#991B1B" : "#065F46",
-            }}
+          <p
+            className={`notice mb-md ${messageKind === "error" ? "notice-error" : ""}`}
+            role={messageKind === "error" ? "alert" : "status"}
           >
             {message}
-          </div>
+          </p>
         )}
 
         <form
@@ -386,10 +394,9 @@ export default function RequestPage() {
             <>
               {/* 1. Pickup Confirmation */}
               <div>
-                <label className="flex items-start gap-sm cursor-pointer">
+                <label className="choice choice-strong">
                   <input
                     type="checkbox"
-                    className="mt-1"
                     checked={confirmedPickup}
                     onChange={(e) => setConfirmedPickup(e.target.checked)}
                     required
@@ -410,7 +417,7 @@ export default function RequestPage() {
                   {t("request.dietary.hasRestrictions")}
                 </label>
                 <div className="flex gap-md mb-sm">
-                  <label className="flex items-center gap-xs cursor-pointer">
+                  <label className="choice">
                     <input
                       type="radio"
                       name="dietary"
@@ -419,7 +426,7 @@ export default function RequestPage() {
                     />
                     {t("common.yes")}
                   </label>
-                  <label className="flex items-center gap-xs cursor-pointer">
+                  <label className="choice">
                     <input
                       type="radio"
                       name="dietary"
@@ -439,11 +446,13 @@ export default function RequestPage() {
                       <input
                         type="number"
                         min="0"
-                        max="6"
+                        max={householdSize}
                         className="input w-24"
                         value={glutenFreeCount}
                         onChange={(e) =>
-                          setGlutenFreeCount(Number(e.target.value))
+                          setGlutenFreeCount(
+                            Math.min(householdSize, Number(e.target.value)),
+                          )
                         }
                       />
                     </div>
@@ -454,10 +463,14 @@ export default function RequestPage() {
                       <input
                         type="number"
                         min="0"
-                        max="6"
+                        max={householdSize}
                         className="input w-24"
                         value={veganCount}
-                        onChange={(e) => setVeganCount(Number(e.target.value))}
+                        onChange={(e) =>
+                          setVeganCount(
+                            Math.min(householdSize, Number(e.target.value)),
+                          )
+                        }
                       />
                     </div>
                   </div>
@@ -472,7 +485,7 @@ export default function RequestPage() {
                   {t("request.baby.hasBaby")}
                 </label>
                 <div className="flex gap-md mb-sm">
-                  <label className="flex items-center gap-xs cursor-pointer">
+                  <label className="choice">
                     <input
                       type="radio"
                       name="baby"
@@ -481,7 +494,7 @@ export default function RequestPage() {
                     />
                     {t("common.yes")}
                   </label>
-                  <label className="flex items-center gap-xs cursor-pointer">
+                  <label className="choice">
                     <input
                       type="radio"
                       name="baby"
@@ -583,10 +596,7 @@ export default function RequestPage() {
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-sm">
                   {checklistConfig.pantry.map((key) => (
-                    <label
-                      key={key}
-                      className="flex items-center gap-sm cursor-pointer p-xs hover:bg-gray-50 rounded"
-                    >
+                    <label key={key} className="choice">
                       <input
                         type="checkbox"
                         checked={!!selectedItems[key]}
@@ -610,10 +620,7 @@ export default function RequestPage() {
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-sm">
                   {checklistConfig.additionalPantry.map((key) => (
-                    <label
-                      key={key}
-                      className="flex items-center gap-sm cursor-pointer p-xs hover:bg-gray-50 rounded"
-                    >
+                    <label key={key} className="choice">
                       <input
                         type="checkbox"
                         checked={!!selectedItems[key]}
@@ -637,10 +644,7 @@ export default function RequestPage() {
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-sm">
                   {checklistConfig.drinks.map((key) => (
-                    <label
-                      key={key}
-                      className="flex items-center gap-sm cursor-pointer p-xs hover:bg-gray-50 rounded"
-                    >
+                    <label key={key} className="choice">
                       <input
                         type="checkbox"
                         checked={!!selectedItems[key]}
@@ -664,10 +668,7 @@ export default function RequestPage() {
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-sm">
                   {checklistConfig.homeGoods.map((key) => (
-                    <label
-                      key={key}
-                      className="flex items-center gap-sm cursor-pointer p-xs hover:bg-gray-50 rounded"
-                    >
+                    <label key={key} className="choice">
                       <input
                         type="checkbox"
                         checked={!!selectedItems[key]}
@@ -691,10 +692,7 @@ export default function RequestPage() {
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-sm">
                   {checklistConfig.petSupplies.map((key) => (
-                    <label
-                      key={key}
-                      className="flex items-center gap-sm cursor-pointer p-xs hover:bg-gray-50 rounded"
-                    >
+                    <label key={key} className="choice">
                       <input
                         type="checkbox"
                         checked={!!selectedItems[key]}
@@ -718,10 +716,7 @@ export default function RequestPage() {
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-sm">
                   {checklistConfig.snacks.map((key) => (
-                    <label
-                      key={key}
-                      className="flex items-center gap-sm cursor-pointer p-xs hover:bg-gray-50 rounded"
-                    >
+                    <label key={key} className="choice">
                       <input
                         type="checkbox"
                         checked={!!selectedItems[key]}
@@ -760,10 +755,7 @@ export default function RequestPage() {
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-sm">
                   {checklistConfig.freshRefrigerated.map((key) => (
-                    <label
-                      key={key}
-                      className="flex items-center gap-sm cursor-pointer p-xs hover:bg-gray-50 rounded"
-                    >
+                    <label key={key} className="choice">
                       <input
                         type="checkbox"
                         checked={!!selectedItems[key]}
@@ -787,10 +779,7 @@ export default function RequestPage() {
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-sm">
                   {checklistConfig.frozen.map((key) => (
-                    <label
-                      key={key}
-                      className="flex items-center gap-sm cursor-pointer p-xs hover:bg-gray-50 rounded"
-                    >
+                    <label key={key} className="choice">
                       <input
                         type="checkbox"
                         checked={!!selectedItems[key]}

@@ -124,6 +124,54 @@ test("a shared name does not block an unrelated household", async () => {
     /duplicatePhone/,
   );
 });
+test("a legacy profile without a stored total is still checked against its household size", async () => {
+  // Profiles created before `total` was stored hold only the three counts (2+1+0 = 3).
+  await adminDb
+    .doc("users/family")
+    .update({ familySize: { adults: 2, children: 1, seniors: 0 } });
+  await assert.rejects(
+    submitOrder("family", {
+      ...payload,
+      dietaryRestrictions: {
+        hasRestrictions: true,
+        glutenFreeCount: 4,
+        veganCount: 0,
+      },
+    }),
+    /invalidInput/,
+  );
+  const ok = await submitOrder("family", {
+    ...payload,
+    dietaryRestrictions: {
+      hasRestrictions: true,
+      glutenFreeCount: 3,
+      veganCount: 3,
+    },
+  });
+  assert.equal(ok.replayed, false);
+});
+test("after an administrator deletes an order, the family can order again", async () => {
+  const first = await submitOrder("family", payload);
+  await adminDb.doc(`orders/${first.id}`).delete();
+  const results = await Promise.all([
+    submitOrder("family", payload),
+    submitOrder("family", payload),
+  ]);
+  assert.equal(results[0].id, results[1].id);
+  assert.notEqual(results[0].id, first.id);
+  assert.equal(results.filter((r) => !r.replayed).length, 1);
+  assert.ok((await adminDb.doc(`orders/${results[0].id}`).get()).exists);
+  assert.equal((await adminDb.collection("orders").get()).size, 1);
+  assert.equal(
+    (await adminDb.doc("orderReservations/batch/users/family").get()).data()
+      ?.orderId,
+    results[0].id,
+  );
+  assert.deepEqual(await submitOrder("family", payload), {
+    id: results[0].id,
+    replayed: true,
+  });
+});
 test("ten parallel submissions and a retry create one order", async () => {
   const results = await Promise.all(
     Array.from({ length: 10 }, () => submitOrder("family", payload)),
@@ -173,6 +221,25 @@ test("scheduled pickup activates without an admin browser and closes previous ba
   assert.equal(
     (await adminDb.doc("batches/batch").get()).data()?.status,
     "CLOSED",
+  );
+  assert.equal(
+    (await adminDb.doc("batches/next").get()).data()?.status,
+    "OPEN",
+  );
+  // Once activated, ordinary polls only read: nothing is rewritten.
+  const before = [
+    (await adminDb.doc("settings/global").get()).updateTime!.toMillis(),
+    (await adminDb.doc("batches/next").get()).updateTime!.toMillis(),
+  ];
+  const again = await Promise.all([publicOrdering(), publicOrdering()]);
+  assert.deepEqual(again[0], state);
+  assert.deepEqual(again[1], state);
+  assert.deepEqual(
+    [
+      (await adminDb.doc("settings/global").get()).updateTime!.toMillis(),
+      (await adminDb.doc("batches/next").get()).updateTime!.toMillis(),
+    ],
+    before,
   );
 });
 test("direct order and reservation writes are denied; only admin packing edits work", async () => {

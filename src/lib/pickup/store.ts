@@ -1,4 +1,4 @@
-import { newestPickupEvents, dateForPickup, pickupYear } from "./event-order";
+import { newestPickupEvents, dateForPickup } from "./event-order";
 import { randomUUID } from "node:crypto";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { z } from "zod";
@@ -85,6 +85,24 @@ const REPORT_HEADERS = [
   "Needs Source Review",
   "Last Synced At (UTC)",
 ];
+const IMPORT_CONCURRENCY = 10;
+async function inBatches<T>(
+  items: T[],
+  size: number,
+  run: (item: T) => Promise<unknown>,
+) {
+  for (let i = 0; i < items.length; i += size) {
+    // Let every write in the batch settle before reporting a failure, so nothing is
+    // still committing after the caller has moved on.
+    const results = await Promise.allSettled(items.slice(i, i + size).map(run));
+    const failed = results.find((r) => r.status === "rejected");
+    if (failed) throw (failed as PromiseRejectedResult).reason;
+  }
+}
+// 30 s, 1 min, 2 min, ... capped at 15 min between automatic attempts after failures.
+export function retryDelay(failures: number) {
+  return Math.min(30000 * 2 ** Math.max(0, failures - 1), 15 * 60000);
+}
 export class PickupStore {
   constructor(public db: Firestore) {}
   reg(id: string) {
@@ -104,7 +122,7 @@ export class PickupStore {
               event.pickupDate ||
               dateForPickup(
                 event.sourceTitle || event.label,
-                pickupYear(d.createTime.toDate()),
+                d.createTime.toDate(),
               ),
           };
         })
@@ -296,6 +314,14 @@ export class PickupStore {
       arrival: result.record.arrival || null,
       job: job ? publicJob(job) : null,
     };
+  }
+  async markDirty() {
+    await this.db
+      .doc("pickupSync/attendance")
+      .set(
+        { generation: FieldValue.increment(1), dirty: true },
+        { merge: true },
+      );
   }
   dirty(tx: FirebaseFirestore.Transaction) {
     tx.set(
@@ -577,25 +603,72 @@ export class PickupStore {
       const prior = await tx.get(eventRef);
       const pickupDate =
         prior.data()?.pickupDate ||
-        dateForPickup(
-          found.title,
-          pickupYear(prior.createTime?.toDate() || new Date()),
-        );
+        dateForPickup(found.title, prior.createTime?.toDate() || new Date());
       if (pickupDate) event.pickupDate = pickupDate;
       if (String(config?.version || 0) !== q.configVersion)
         throw new PickupError(
           409,
           "Setup changed in another session. Reload before saving.",
         );
-      tx.set(this.db.doc(`pickupEvents/${key(event.id)}`), event, {
-        merge: true,
-      });
+      tx.set(
+        this.db.doc(`pickupEvents/${key(event.id)}`),
+        // Enabling a closed tab again reopens it.
+        {
+          ...event,
+          retiredAt: FieldValue.delete(),
+          retiredBy: FieldValue.delete(),
+        },
+        { merge: true },
+      );
       tx.set(ref, { version: (config?.version || 0) + 1 });
     });
     return {
       eventId: event.id,
       message:
         "Pickup enabled. Preview and refresh source data to import households.",
+    };
+  }
+  // Closing hides an event from staff and from imports. Its registrations, arrivals and
+  // dated-tab attendance are kept and still export; enabling the same tab again reopens it.
+  async retireEvent(input: unknown, actorId: string) {
+    const q = z
+      .object({
+        eventId: z.string().min(1).max(200),
+        configVersion: z.string(),
+      })
+      .parse(input);
+    const label = await this.db.runTransaction(async (tx) => {
+      const ref = this.db.doc("pickupSettings/config"),
+        eventRef = this.db.doc(`pickupEvents/${key(q.eventId)}`),
+        syncRef = this.db.doc("pickupSync/attendance");
+      const [config, event] = await Promise.all([
+        tx.get(ref),
+        tx.get(eventRef),
+      ]);
+      if (String(config.data()?.version || 0) !== q.configVersion)
+        throw new PickupError(
+          409,
+          "Setup changed in another session. Reload before saving.",
+        );
+      const data = event.data() as PickupEvent | undefined;
+      if (!data?.enabled)
+        throw new PickupError(409, "That pickup event is already closed.");
+      tx.update(eventRef, {
+        enabled: false,
+        retiredAt: now(),
+        retiredBy: actorId,
+      });
+      tx.set(
+        ref,
+        { version: (config.data()?.version || 0) + 1 },
+        { merge: true },
+      );
+      // A final export writes any last arrivals to the event's dated tab.
+      tx.set(syncRef, { dirty: true }, { merge: true });
+      return data.label;
+    });
+    return {
+      message: `Closed “${label}”. Staff no longer see it; its attendance history is kept.`,
     };
   }
   async preview() {
@@ -668,51 +741,70 @@ export class PickupStore {
             "A previously populated tab is empty. Review it before importing.",
           );
       }
-      for (const p of parts) {
-        const existing = await this.db
-          .collection("pickupRegistrations")
-          .where("eventId", "==", p.event.id)
-          .get();
-        const seen = new Set<string>();
-        for (const [externalId, candidates] of p.parsed.groups) {
-          const id = `sheet:${sourceId()}:${p.event.sourceSheetId}:${encodeURIComponent(externalId)}`;
-          seen.add(id);
-          // Count after commit: the callback can run more than once on contention.
-          const flagged = await this.db.runTransaction(async (tx) => {
-            const ref = this.reg(id),
-              old = (await tx.get(ref)).data() as Registration | undefined;
-            const r = mergeSource(
-              sourceId(),
-              p.event,
-              externalId,
-              candidates,
-              old,
+      // Mark attendance changed once before and once after writing, instead of in every
+      // row's transaction: that single document would otherwise take up to 1,500 writes
+      // and serialize the import. The export compares generations, so an export that
+      // overlaps the import is always followed by another one.
+      await this.markDirty();
+      try {
+        for (const p of parts) {
+          const existing = await this.db
+            .collection("pickupRegistrations")
+            .where("eventId", "==", p.event.id)
+            .get();
+          const seen = new Set<string>();
+          const groups = [...p.parsed.groups];
+          for (const [externalId] of groups)
+            seen.add(
+              `sheet:${sourceId()}:${p.event.sourceSheetId}:${encodeURIComponent(externalId)}`,
             );
-            tx.set(ref, r);
-            this.dirty(tx);
-            return r.errors.length > 0;
-          });
-          if (flagged) needsReview++;
-          imported++;
-        }
-        for (const doc of existing.docs) {
-          const old = doc.data() as Registration;
-          if (old.sourceKind !== "sheets" || seen.has(old.id)) continue;
-          await this.db.runTransaction(async (tx) => {
-            const r = (await tx.get(doc.ref)).data() as Registration;
-            if (r.checkedInAt)
-              tx.update(doc.ref, {
-                sourceMissing: true,
-                reviewRequired: true,
-                errors: [
-                  "Arrived household removed from source. Coordinator review required.",
-                ],
-                revision: r.revision + (r.sourceMissing ? 0 : 1),
+          await inBatches(
+            groups,
+            IMPORT_CONCURRENCY,
+            async ([externalId, candidates]) => {
+              const id = `sheet:${sourceId()}:${p.event.sourceSheetId}:${encodeURIComponent(externalId)}`;
+              // Count after commit: the callback can run more than once on contention.
+              const flagged = await this.db.runTransaction(async (tx) => {
+                const ref = this.reg(id),
+                  old = (await tx.get(ref)).data() as Registration | undefined;
+                const r = mergeSource(
+                  sourceId(),
+                  p.event,
+                  externalId,
+                  candidates,
+                  old,
+                );
+                tx.set(ref, r);
+                return r.errors.length > 0;
               });
-            else tx.update(doc.ref, { inactive: true });
-            this.dirty(tx);
+              if (flagged) needsReview++;
+              imported++;
+            },
+          );
+          const removed = existing.docs.filter((doc) => {
+            const old = doc.data() as Registration;
+            return old.sourceKind === "sheets" && !seen.has(old.id);
           });
+          await inBatches(removed, IMPORT_CONCURRENCY, (doc) =>
+            this.db.runTransaction(async (tx) => {
+              const r = (await tx.get(doc.ref)).data() as Registration;
+              if (r.checkedInAt)
+                tx.update(doc.ref, {
+                  sourceMissing: true,
+                  reviewRequired: true,
+                  errors: [
+                    "Arrived household removed from source. Coordinator review required.",
+                  ],
+                  revision: r.revision + (r.sourceMissing ? 0 : 1),
+                });
+              else tx.update(doc.ref, { inactive: true });
+            }),
+          );
         }
+      } finally {
+        // Even after a failed row, mark again: an export that overlapped the import
+        // must not clear the dirty flag over rows written before the failure.
+        await this.markDirty();
       }
       const lastSync = now();
       await this.db.doc("pickupSync/import").set({ lastSync }, { merge: true });
@@ -916,8 +1008,8 @@ export class PickupStore {
             r.arrival?.vehicle || "",
             r.reviewRequired || r.errors.length ? "Yes" : "No",
             stamp,
-          // Written with valueInputOption=RAW: stored as literal text, never parsed
-          // as a formula, so no apostrophe prefix (it would show up in the cell).
+            // Written with valueInputOption=RAW: stored as literal text, never parsed
+            // as a formula, so no apostrophe prefix (it would show up in the cell).
           ].map((value) => value ?? ""),
         );
       }
@@ -968,6 +1060,8 @@ export class PickupStore {
           {
             lastSync: stamp,
             lookupVersion: LOOKUP_VERSION,
+            failures: 0,
+            nextAttemptAt: null,
             lastError: dated.retryRequired ? dated.warnings.join(" ") : null,
             lastWarning: dated.warnings.join(" ") || null,
             dirty:
@@ -1282,6 +1376,13 @@ export class PickupStore {
       Date.now() - Date.parse(sync.lastSync) < 30000
     )
       return "waiting for next refresh";
+    // After a failure, back off instead of retrying on every iPad refresh and check-in,
+    // which would exhaust the Sheets quota shared with Setup and Import.
+    if (
+      typeof sync?.nextAttemptAt === "number" &&
+      Date.now() < sync.nextAttemptAt
+    )
+      return "waiting to retry";
     try {
       // A second pass catches arrivals made while the first snapshot was exporting.
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -1296,6 +1397,7 @@ export class PickupStore {
         error.message.includes("already running")
       )
         return "sync in progress";
+      const failures = (Number((await ref.get()).data()?.failures) || 0) + 1;
       await ref.set(
         {
           lastError:
@@ -1303,6 +1405,8 @@ export class PickupStore {
               ? error.message
               : "Attendance export failed; check workbook access and retry.",
           dirty: true,
+          failures,
+          nextAttemptAt: Date.now() + retryDelay(failures),
         },
         { merge: true },
       );

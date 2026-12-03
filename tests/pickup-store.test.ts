@@ -22,6 +22,11 @@ import {
   coordinatorRole,
   coordinatorCookie,
 } from "../src/lib/pickup/auth";
+import {
+  grantCoordinator,
+  listCoordinators,
+  revokeCoordinator,
+} from "../src/lib/pickup/coordinators";
 import { POST } from "../src/app/api/pickup/route";
 import { GET as worker } from "../src/app/api/pickup/worker/route";
 let env: RulesTestEnvironment;
@@ -444,11 +449,48 @@ test("Google outage leaves arrivals saved and export dirty for later retry", asy
   assert.equal(sends, 0);
 });
 test("coordinator grants are separate from client profiles and can be revoked", async () => {
-  await assert.rejects(coordinatorRole("other"), /access/);
-  await adminDb.doc("pickupCoordinators/other").set({ active: true });
-  assert.equal((await coordinatorRole("other")).admin, true);
+  const verified = { email: "other@example.test", email_verified: true };
+  await assert.rejects(coordinatorRole("other", verified), /access/);
+  await adminDb
+    .doc("pickupCoordinators/other")
+    .set({ active: true, email: "other@example.test" });
+  assert.equal((await coordinatorRole("other", verified)).admin, true);
+  assert.equal(
+    (
+      await coordinatorRole("other", {
+        ...verified,
+        email: "Other@Example.test",
+      })
+    ).admin,
+    true,
+  );
+  // The grant is for an address: an unverified one, or a different one (the account's
+  // email changed after the grant), does not carry it.
+  await assert.rejects(
+    coordinatorRole("other", { ...verified, email_verified: false }),
+    /Confirm your email/,
+  );
+  await assert.rejects(
+    coordinatorRole("other", {
+      email: "attacker@example.test",
+      email_verified: true,
+    }),
+    /Confirm your email/,
+  );
+  // A grant made before addresses were recorded must be renewed by an administrator.
+  await adminDb.doc("pickupCoordinators/legacy").set({ active: true });
+  await assert.rejects(
+    coordinatorRole("legacy", {
+      email: "legacy@example.test",
+      email_verified: true,
+    }),
+    /needs to be renewed/,
+  );
+  // Administrators need no grant.
+  await adminDb.doc("users/boss").set({ role: "ADMIN" });
+  assert.equal((await coordinatorRole("boss", {})).owner, true);
   await adminDb.doc("pickupCoordinators/other").update({ active: false });
-  await assert.rejects(coordinatorRole("other"), /access/);
+  await assert.rejects(coordinatorRole("other", verified), /access/);
 });
 test("unauthenticated worker cannot dispatch jobs or sync Google Sheets", async () => {
   process.env.CRON_SECRET = "test-worker-secret";
@@ -547,10 +589,18 @@ test("coordinator login works with a role-only admin or a pickup grant and confi
   ]) {
     const email = uid + "@example.test",
       password = "FictionalPassword123!";
-    await adminAuth.createUser({ uid, email, password });
+    await adminAuth.createUser({
+      uid,
+      email,
+      password,
+      emailVerified: role === "coordinator",
+    });
     if (role === "admin")
       await adminDb.doc(`users/${uid}`).set({ role: "ADMIN" });
-    else await adminDb.doc(`pickupCoordinators/${uid}`).set({ active: true });
+    else
+      await adminDb
+        .doc(`pickupCoordinators/${uid}`)
+        .set({ active: true, email });
     const signed = await originalFetch(
       "http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake-api-key",
       {
@@ -580,7 +630,152 @@ test("coordinator login works with a role-only admin or a pickup grant and confi
       }),
     );
     assert.equal(confirmation.status, 200);
-    assert.equal((await confirmation.json()).owner, role === "admin");
+    const confirmed = await confirmation.json();
+    assert.equal(confirmed.owner, role === "admin");
+    assert.equal(confirmed.email, email);
+  }
+});
+
+async function emulatorIdToken(email: string, password: string) {
+  const signed = await originalFetch(
+    "http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake-api-key",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password, returnSecureToken: true }),
+    },
+  );
+  return (await signed.json()).idToken as string;
+}
+async function pickupLogin(token: string) {
+  const { POST } = await import("../src/app/api/pickup/session/route");
+  return POST(
+    new NextRequest("http://localhost/api/pickup/session", {
+      method: "POST",
+      headers: {
+        origin: "http://localhost",
+        "content-type": "application/json",
+        authorization: "Bearer " + token,
+      },
+      body: JSON.stringify({ action: "login" }),
+    }),
+  );
+}
+
+test("a squatted unverified account cannot use a coordinator grant until the mailbox owner sets a password", async () => {
+  const stamp = Date.now(),
+    email = `squatted-${stamp}@example.test`,
+    squatter = "SquatterPassword123!";
+  const account = await adminAuth.createUser({ email, password: squatter });
+  const before = globalThis.fetch,
+    emailed: string[] = [];
+  globalThis.fetch = async (input, init) => {
+    if (String(input).includes("accounts:sendOobCode")) {
+      emailed.push(JSON.parse(String(init?.body)).email);
+      return originalFetch(input, init); // the Auth emulator records the email
+    }
+    return before(input, init);
+  };
+  try {
+    const granted = await grantCoordinator(
+      { email },
+      { id: "user:owner", admin: true, owner: true },
+    );
+    assert.equal(granted.created, false);
+    assert.deepEqual(emailed, [email], "the mailbox owner is invited");
+    // The administrator never receives a reset link for an existing account.
+    assert.equal(
+      "setPasswordLink" in granted ? granted.setPasswordLink : null,
+      null,
+    );
+    assert.equal(granted.emailSent, true);
+    assert.match(granted.message, /not yet confirmed/);
+    assert.doesNotMatch(granted.message, /existing password/);
+  } finally {
+    globalThis.fetch = before;
+  }
+  assert.ok(
+    (await adminAuth.getUser(account.uid)).tokensValidAfterTime,
+    "existing sessions are revoked",
+  );
+  // The squatter's password no longer works, so they cannot sign in to change the
+  // account's email to one they control and verify that instead.
+  assert.equal(await emulatorIdToken(email, squatter), undefined);
+  // The mailbox owner follows the emailed link; that verifies the address and sets
+  // their own password.
+  const codes = await (
+    await originalFetch(
+      "http://127.0.0.1:9099/emulator/v1/projects/demo-food-source/oobCodes",
+    )
+  ).json();
+  const code = codes.oobCodes
+    .filter(
+      (c: { email: string; requestType: string }) =>
+        c.email === email && c.requestType === "PASSWORD_RESET",
+    )
+    .at(-1).oobCode;
+  const owner = "MailboxOwnerPassword123!";
+  const reset = await originalFetch(
+    "http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:resetPassword?key=fake-api-key",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ oobCode: code, newPassword: owner }),
+    },
+  );
+  assert.equal(reset.status, 200, await reset.clone().text());
+  assert.equal((await adminAuth.getUser(account.uid)).emailVerified, true);
+  assert.equal(await emulatorIdToken(email, squatter), undefined);
+  const accepted = await pickupLogin(await emulatorIdToken(email, owner));
+  assert.equal(accepted.status, 200, await accepted.clone().text());
+});
+test("a coordinator grant does not follow the account to a different email address", async () => {
+  const stamp = Date.now(),
+    email = `granted-${stamp}@example.test`,
+    password = "GrantedPassword123!";
+  const account = await adminAuth.createUser({
+    email,
+    password,
+    emailVerified: true,
+  });
+  await grantCoordinator(
+    { email },
+    { id: "user:owner", admin: true, owner: true },
+  );
+  const ok = await pickupLogin(await emulatorIdToken(email, password));
+  assert.equal(ok.status, 200, await ok.clone().text());
+  const moved = `elsewhere-${stamp}@example.test`;
+  await adminAuth.updateUser(account.uid, {
+    email: moved,
+    emailVerified: true,
+  });
+  const refused = await pickupLogin(await emulatorIdToken(moved, password));
+  assert.equal(refused.status, 403);
+  assert.match((await refused.json()).error, /Confirm your email/);
+});
+test("when the invitation cannot be emailed, an administrator gets a link only for a new account", async () => {
+  const owner = { id: "user:owner", admin: true, owner: true },
+    stamp = Date.now(),
+    existing = `unverified-${stamp}@example.test`;
+  await adminAuth.createUser({ email: existing, password: "Whatever123!" });
+  const before = globalThis.fetch;
+  globalThis.fetch = async (input, init) =>
+    String(input).includes("accounts:sendOobCode")
+      ? Response.json({}, { status: 400 })
+      : before(input, init);
+  try {
+    const kept = await grantCoordinator({ email: existing }, owner);
+    assert.equal(kept.emailSent, false);
+    assert.equal("setPasswordLink" in kept ? kept.setPasswordLink : null, null);
+    assert.match(kept.message, /Forgot password/);
+    const made = await grantCoordinator(
+      { email: `new-${stamp}@example.test` },
+      owner,
+    );
+    assert.equal(made.created, true);
+    assert.ok("setPasswordLink" in made && made.setPasswordLink);
+  } finally {
+    globalThis.fetch = before;
   }
 });
 
@@ -646,6 +841,169 @@ test("a walk-up is written to its dated tab by automatic attendance sync without
   assert.equal(sends, 0);
 });
 
+test("closing a pickup event hides it from staff and keeps its attendance exporting", async () => {
+  await store.action(action({ action: "checkinOnly" }), "device:1");
+  const version = String(
+    (await adminDb.doc("pickupSettings/config").get()).data()?.version || 0,
+  );
+  await assert.rejects(
+    store.retireEvent({ eventId: "sheet-12", configVersion: "stale" }, "coord"),
+    /Setup changed/,
+  );
+  const result = await store.retireEvent(
+    { eventId: "sheet-12", configVersion: version },
+    "coord",
+  );
+  assert.match(result.message, /Closed/);
+  const saved = (
+    await adminDb.doc(`pickupEvents/${key("sheet-12")}`).get()
+  ).data();
+  assert.equal(saved?.enabled, false);
+  assert.equal(saved?.retiredBy, "coord");
+  assert.equal((await store.events()).length, 0);
+  await assert.rejects(
+    store.list("sheet-12"),
+    /Select an enabled pickup event/,
+  );
+  await assert.rejects(
+    store.retireEvent(
+      { eventId: "sheet-12", configVersion: String(Number(version) + 1) },
+      "coord",
+    ),
+    /already closed/,
+  );
+  // Arrivals recorded before closing still export to the dated tab.
+  assert.equal(
+    (await adminDb.doc("pickupSync/attendance").get()).data()?.dirty,
+    true,
+  );
+  await store.exportAttendance();
+  assert.equal(displayed()[1][5], "Arrived");
+  assert.ok((await store.reg(registration.id).get()).data()?.checkedInAt);
+});
+test("a large import writes every household but touches the sync marker only twice", async () => {
+  sourceGrid = [
+    sourceGrid[0],
+    ...Array.from({ length: 45 }, (_, i) => [
+      "today",
+      `B${i}`,
+      `Household ${i}`,
+      "No phone",
+      String((i % 5) + 1),
+    ]),
+  ];
+  const before =
+    (await adminDb.doc("pickupSync/attendance").get()).data()?.generation || 0;
+  const result = await store.importSource();
+  assert.equal(result.imported, 45);
+  const sync = (await adminDb.doc("pickupSync/attendance").get()).data()!;
+  assert.equal(sync.generation, before + 2);
+  assert.equal(sync.dirty, true);
+  const saved = await adminDb
+    .collection("pickupRegistrations")
+    .where("eventId", "==", "sheet-12")
+    .get();
+  const active = saved.docs.filter((d) => !d.data().inactive);
+  assert.equal(active.length, 45);
+  // R1, no longer in the source, is retired rather than deleted.
+  assert.equal((await store.reg(registration.id).get()).data()?.inactive, true);
+});
+test("one source guessing pairing PINs cannot lock every other iPad out of pairing", async () => {
+  const previous = process.env.VERCEL;
+  process.env.VERCEL = "1";
+  const from = (ip: string) =>
+    new NextRequest("http://localhost/api/pickup", {
+      method: "POST",
+      headers: { "x-vercel-forwarded-for": ip },
+    });
+  try {
+    for (let i = 0; i < 70; i++)
+      await assert.rejects(
+        pairDevice("000000", from("203.0.113.9")),
+        (e: { status?: number }) => e.status === (i < 5 ? 401 : 429),
+      );
+    const pin = await createPairing("Second iPad", {
+      id: "user:c",
+      admin: true,
+    });
+    const paired = await pairDevice(pin.code, from("198.51.100.4"));
+    assert.equal(paired.label, "Second iPad");
+  } finally {
+    if (previous === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = previous;
+  }
+});
+test("an import that fails partway still leaves attendance marked for export", async () => {
+  sourceGrid = [
+    sourceGrid[0],
+    ...Array.from({ length: 25 }, (_, i) => [
+      "today",
+      `F${i}`,
+      `Household ${i}`,
+      "No phone",
+      "2",
+    ]),
+  ];
+  const before =
+    (await adminDb.doc("pickupSync/attendance").get()).data()?.generation || 0;
+  let rows = 0;
+  const failing = new Proxy(adminDb, {
+    get: (target, property) =>
+      property === "runTransaction"
+        ? (fn: never, options?: never) => {
+            // Leases use transactions too; fail only the 15th registration write.
+            if (++rows === 17) return Promise.reject(Error("row write failed"));
+            return adminDb.runTransaction(fn, options);
+          }
+        : Reflect.get(target, property),
+  });
+  await assert.rejects(
+    new PickupStore(failing).importSource(),
+    /row write failed/,
+  );
+  const sync = (await adminDb.doc("pickupSync/attendance").get()).data()!;
+  assert.equal(sync.generation, before + 2, "marked before and after");
+  assert.equal(sync.dirty, true);
+});
+test("a failing automatic export backs off instead of retrying on every refresh", async () => {
+  await adminDb
+    .doc("pickupSync/attendance")
+    .set({ dirty: true, lookupVersion: LOOKUP_VERSION });
+  failGoogle = true;
+  let sheetsCalls = 0;
+  const mock = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    if (String(input).startsWith("https://sheets.googleapis.com/"))
+      sheetsCalls++;
+    return mock(input, init);
+  };
+  try {
+    assert.equal(await store.syncAttendance(), "retry pending");
+    let sync = (await adminDb.doc("pickupSync/attendance").get()).data()!;
+    assert.equal(sync.failures, 1);
+    assert.ok(sync.nextAttemptAt > Date.now() + 20000);
+    const calls = sheetsCalls;
+    assert.equal(await store.syncAttendance(), "waiting to retry");
+    assert.equal(sheetsCalls, calls, "no Google calls while backing off");
+    await adminDb
+      .doc("pickupSync/attendance")
+      .update({ nextAttemptAt: Date.now() - 1 });
+    assert.equal(await store.syncAttendance(), "retry pending");
+    sync = (await adminDb.doc("pickupSync/attendance").get()).data()!;
+    assert.equal(sync.failures, 2);
+    assert.ok(sync.nextAttemptAt > Date.now() + 50000, "the delay doubles");
+    failGoogle = false;
+    await adminDb
+      .doc("pickupSync/attendance")
+      .update({ nextAttemptAt: Date.now() - 1 });
+    assert.equal(await store.syncAttendance(), "synced");
+    sync = (await adminDb.doc("pickupSync/attendance").get()).data()!;
+    assert.equal(sync.failures, 0);
+    assert.equal(sync.nextAttemptAt, null);
+  } finally {
+    globalThis.fetch = mock;
+  }
+});
 test("enabled pickup events default to the newest dated tab", async () => {
   await adminDb
     .doc(`pickupEvents/${key("sheet-12")}`)
@@ -660,13 +1018,11 @@ test("enabled pickup events default to the newest dated tab", async () => {
 });
 
 test("automatic attendance batches recent changes without clearing pending walk-ups", async () => {
-  await adminDb
-    .doc("pickupSync/attendance")
-    .set({
-      dirty: true,
-      lastSync: new Date().toISOString(),
-      lookupVersion: LOOKUP_VERSION,
-    });
+  await adminDb.doc("pickupSync/attendance").set({
+    dirty: true,
+    lastSync: new Date().toISOString(),
+    lookupVersion: LOOKUP_VERSION,
+  });
   assert.equal(await store.syncAttendance(), "waiting for next refresh");
   assert.equal(
     (await adminDb.doc("pickupSync/attendance").get()).data()?.dirty,
@@ -831,4 +1187,95 @@ test("attendance summary keeps phone and name text exactly, without a visible qu
   const row = putRows.find((r) => r[0] === registration.id)!;
   assert.equal(row[6], "+1 303 555 0100");
   assert.equal(row[5], "=Not a formula");
+});
+
+test("administrators add, list and remove coordinators, creating missing accounts", async () => {
+  const owner = { id: "user:owner", admin: true, owner: true },
+    stamp = Date.now(),
+    existing = `existing-${stamp}@example.test`,
+    fresh = `Fresh-${stamp}@Example.test`;
+  const adminUser = await adminAuth.createUser({
+    email: `admin-${stamp}@example.test`,
+  });
+  await adminDb.doc(`users/${adminUser.uid}`).set({ role: "ADMIN" });
+  const existingUser = await adminAuth.createUser({
+    email: existing,
+    emailVerified: true,
+  });
+  const before = globalThis.fetch,
+    emailed: string[] = [];
+  globalThis.fetch = async (input, init) => {
+    if (String(input).includes("accounts:sendOobCode")) {
+      const body = JSON.parse(String(init?.body));
+      assert.equal(body.requestType, "PASSWORD_RESET");
+      emailed.push(body.email);
+      return Response.json({ email: body.email });
+    }
+    return before(input, init);
+  };
+  try {
+    const first = await grantCoordinator({ email: existing }, owner);
+    assert.equal(first.created, false);
+    assert.equal(emailed.length, 0);
+    const second = await grantCoordinator({ email: fresh }, owner);
+    assert.equal(second.created, true);
+    assert.equal(second.emailSent, true);
+    assert.deepEqual(emailed, [fresh.toLowerCase()]);
+    const made = await adminAuth.getUserByEmail(fresh.toLowerCase());
+    assert.equal(
+      (await adminDb.doc(`pickupCoordinators/${made.uid}`).get()).data()?.email,
+      fresh.toLowerCase(),
+    );
+    assert.equal(
+      (
+        await coordinatorRole(made.uid, {
+          email: fresh.toLowerCase(),
+          email_verified: true,
+        })
+      ).admin,
+      true,
+    );
+    assert.equal(
+      (await adminDb.doc(`users/${made.uid}`).get()).exists,
+      false,
+      "no food-ordering profile is created",
+    );
+    const listed = await listCoordinators();
+    assert.ok(listed.administrators.some((p) => p.uid === adminUser.uid));
+    assert.ok(listed.coordinators.some((p) => p.email === existing));
+    assert.ok(!listed.coordinators.some((p) => p.uid === adminUser.uid));
+    await revokeCoordinator({ uid: existingUser.uid }, owner);
+    await assert.rejects(
+      coordinatorRole(existingUser.uid, {
+        email: existing,
+        email_verified: true,
+      }),
+      /access/,
+    );
+    assert.ok(
+      !(await listCoordinators()).coordinators.some(
+        (p) => p.uid === existingUser.uid,
+      ),
+    );
+    await assert.rejects(
+      revokeCoordinator({ uid: adminUser.uid }, owner),
+      /Administrators always have pickup access/,
+    );
+  } finally {
+    globalThis.fetch = before;
+  }
+});
+test("only administrators can manage coordinators through the pickup API", async () => {
+  const coordinatorOnly = { id: "user:c", admin: true, owner: false };
+  await assert.rejects(
+    grantCoordinator({ email: "x@example.test" }, coordinatorOnly),
+    /Only an application administrator/,
+  );
+  await assert.rejects(
+    revokeCoordinator({ uid: "anyone" }, coordinatorOnly),
+    /Only an application administrator/,
+  );
+  // A paired device cannot reach coordinator methods at all.
+  const response = await POST(request("listCoordinators"));
+  assert.equal(response.status, 401);
 });

@@ -16,6 +16,19 @@ export const familySchema = z
     (v) => v.adults + v.children + v.seniors > 0,
     "At least one household member is required",
   );
+// Profiles created before `total` was stored only have the three counts.
+export function householdTotal(size?: {
+  adults?: number;
+  children?: number;
+  seniors?: number;
+  total?: number;
+}): number {
+  if (!size) return 0;
+  return (
+    size.total ??
+    (size.adults ?? 0) + (size.children ?? 0) + (size.seniors ?? 0)
+  );
+}
 export const profileSchema = z
   .object({
     firstName: shortText,

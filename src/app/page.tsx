@@ -4,41 +4,56 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import Link from "next/link";
 import { auth } from "@/lib/firebase";
+import BrandMark from "@/components/BrandMark";
+import styles from "./home.module.css";
 
 export default function HomePage() {
   const { user, profile, loading, profileError, refreshProfile } = useAuth();
   const { t } = useLanguage();
 
   if (loading)
-    return <div className="text-center mt-md">{t("common.loading")}</div>;
+    return (
+      <p className="text-center text-muted mt-md">{t("common.loading")}</p>
+    );
 
   if (profileError)
     return (
-      <div>
-        {t("fix.profileError")}{" "}
-        <button onClick={() => void refreshProfile()}>{t("fix.retry")}</button>
+      <div className="page-medium notice notice-error flex items-center justify-between gap-md">
+        <span>{t("fix.profileError")}</span>
+        <button
+          className="btn btn-secondary"
+          onClick={() => void refreshProfile()}
+        >
+          {t("fix.retry")}
+        </button>
       </div>
     );
   if (user && !profile)
-    return <Link href="/register">{t("fix.complete")}</Link>;
+    return (
+      <div className="page-medium card text-center">
+        <Link href="/register" className="btn btn-primary">
+          {t("fix.complete")}
+        </Link>
+      </div>
+    );
   return (
-    <div className="flex flex-col items-center gap-lg">
-      <h1
-        className="text-3xl font-bold text-center"
-        style={{ color: "var(--color-primary)" }}
-      >
-        Front Range Food Source
-      </h1>
-
-      <div className="card text-center" style={{ maxWidth: "600px" }}>
-        <p className="mb-md text-lg">{t("home.welcome")}</p>
+    <div className={styles.home}>
+      <section className={`card ${styles.hero}`}>
+        <div className={styles.heroHead}>
+          <BrandMark size={112} />
+          <div>
+            <h1 className="page-title">{t("home.welcome")}</h1>
+            <p className="page-lede">{t("home.lede")}</p>
+          </div>
+        </div>
 
         {user ? (
-          <div className="flex flex-col gap-md">
-            <p>
-              Hello, <strong>{user.displayName || user.email}</strong>!
+          <div className={styles.signedIn}>
+            <p className="mt-lg">
+              {t("home.hello")},{" "}
+              <strong>{user.displayName || user.email}</strong>
             </p>
-            <div className="flex gap-md justify-center">
+            <div className={styles.actions}>
               <Link href="/request" className="btn btn-primary">
                 {t("request.title")}
               </Link>
@@ -47,18 +62,15 @@ export default function HomePage() {
                   {t("home.adminLogin")}
                 </Link>
               )}
+              <button onClick={() => auth.signOut()} className="btn btn-quiet">
+                {t("common.logout")}
+              </button>
             </div>
-            <button
-              onClick={() => auth.signOut()}
-              className="btn btn-secondary mt-md"
-            >
-              {t("common.logout")}
-            </button>
           </div>
         ) : (
-          <div className="flex flex-col gap-md">
-            <p>{t("home.pleaseLogin")}</p>
-            <div className="flex gap-md justify-center">
+          <>
+            <p className="mt-lg text-muted">{t("home.pleaseLogin")}</p>
+            <div className={styles.actions}>
               <Link href="/login" className="btn btn-primary">
                 {t("common.login")}
               </Link>
@@ -66,9 +78,27 @@ export default function HomePage() {
                 {t("common.register")}
               </Link>
             </div>
-          </div>
+          </>
         )}
-      </div>
+      </section>
+
+      {!user && (
+        <section className={styles.steps} aria-labelledby="how-it-works">
+          <h2 id="how-it-works" className="section-title">
+            {t("home.stepsTitle")}
+          </h2>
+          <ol>
+            {(["step1", "step2", "step3"] as const).map((key, i) => (
+              <li key={key}>
+                <span className={styles.number} aria-hidden="true">
+                  {i + 1}
+                </span>
+                <span>{t(`home.${key}`)}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
     </div>
   );
 }
