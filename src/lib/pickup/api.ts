@@ -6,6 +6,7 @@ import { json, HttpError } from "../server/http";
 import {
   actor,
   coordinator,
+  coordinatorCookie,
   createPairing,
   device,
   pairDevice,
@@ -19,6 +20,12 @@ import {
 import { BUILD, PickupError } from "./model";
 import { PickupStore, actionSchema, printer } from "./store";
 import { tabs } from "./google";
+import {
+  grantCoordinator,
+  listCoordinators,
+  requireOwner,
+  revokeCoordinator,
+} from "./coordinators";
 const store = new PickupStore(adminDb);
 const staff = new Set([
   "getStation",
@@ -40,6 +47,9 @@ const coordinatorMethods = new Set([
   "revokeDevice",
   "syncAttendanceToSource",
   "installAttendanceSync",
+  "listCoordinators",
+  "grantCoordinator",
+  "revokeCoordinator",
 ]);
 export function pickupFailure(error: unknown) {
   let status = 500,
@@ -92,8 +102,15 @@ export async function pickupPost(request: NextRequest) {
         if (!(e instanceof PickupError) || e.status !== 401) throw e;
         paired = false;
       }
+      // A signed-in coordinator may use the workspace from an unpaired browser.
+      let signedIn = false;
+      if (request.cookies.has(coordinatorCookie()))
+        signedIn = await coordinator(request).then(
+          () => true,
+          () => false,
+        );
       return NextResponse.json(
-        { authMode: "devices", paired },
+        { authMode: "devices", paired, coordinator: signedIn },
         { headers: { "Cache-Control": "no-store" } },
       );
     }
@@ -133,6 +150,8 @@ export async function pickupPost(request: NextRequest) {
         result = {
           actor: who.id,
           admin: who.admin,
+          owner: !!who.owner,
+          email: who.admin ? who.email || null : null,
           deviceLabel: who.label || null,
           events: await store.events(),
           station: "Food packing station",
@@ -277,18 +296,36 @@ export async function pickupPost(request: NextRequest) {
         result = await createPairing(q.label, who);
         break;
       }
-      case "listDeviceAccess":
-        result = (await adminDb.collection("pickupDevices").get()).docs.map(
-          (d) => ({
-            id: d.id,
-            label: d.data().label,
-            createdAt: new Date(d.data().createdAt).toISOString(),
-            expiresAt: new Date(d.data().expiresAt).toISOString(),
-            revokedAt: d.data().revokedAt
-              ? new Date(d.data().revokedAt).toISOString()
-              : null,
-          }),
-        );
+      case "listDeviceAccess": {
+        const iso = (v: unknown) =>
+          typeof v === "number" ? new Date(v).toISOString() : null;
+        // Active devices first, then most recently paired.
+        result = (await adminDb.collection("pickupDevices").get()).docs
+          .map((d) => ({ id: d.id, d: d.data() }))
+          .sort(
+            (a, b) =>
+              Number(!!a.d.revokedAt) - Number(!!b.d.revokedAt) ||
+              (b.d.createdAt || 0) - (a.d.createdAt || 0),
+          )
+          .map(({ id, d }) => ({
+            id,
+            label: d.label,
+            createdAt: iso(d.createdAt),
+            lastSeenAt: iso(d.lastSeenAt),
+            expiresAt: iso(d.expiresAt),
+            revokedAt: iso(d.revokedAt),
+          }));
+        break;
+      }
+      case "listCoordinators":
+        requireOwner(who);
+        result = await listCoordinators();
+        break;
+      case "grantCoordinator":
+        result = await grantCoordinator(args[0], who);
+        break;
+      case "revokeCoordinator":
+        result = await revokeCoordinator(args[0], who);
         break;
       case "revokeDevice":
         await adminDb

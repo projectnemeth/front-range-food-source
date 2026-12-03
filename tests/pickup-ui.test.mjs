@@ -148,6 +148,13 @@ async function client(options = {}) {
     structuredClone,
     setTimeout: (fn) => setTimeout(fn, 0),
     setInterval() {},
+    clearInterval() {},
+    location: {
+      origin: "https://pickup.example",
+      assign(url) {
+        context.assignedUrl = url;
+      },
+    },
     ...(options.globals || {}),
   });
   for (const script of html.matchAll(/<script>([\s\S]*?)<\/script>/g))
@@ -274,7 +281,7 @@ test("advance batch preflight blocks unresolved duplicates before sending any la
 test("coordinator setup loads a tab and updates the event label without importing or printing", async () => {
   const f = await client();
   await f.run("loadSetup()");
-  assert.match(f.get("setupResult").textContent, /Setup checklist/);
+  assert.match(f.get("setupChecks").textContent, /Ready/);
   assert.equal(f.get("setupTab").value, "101");
   f.get("setupEventLabel").value = "Saturday rehearsal";
   await f.run("saveSetupEvent()");
@@ -335,7 +342,9 @@ test("enrollment opens staff view without coordinator tools", async () => {
   await f.run("enrollThisDevice()");
   assert.equal(f.get("deviceGate").hidden, true);
   assert.equal(f.get("staffApp").hidden, false);
-  assert.equal(f.get("adminTools").hidden, true);
+  assert.equal(f.get("manageView").hidden, true);
+  assert.equal(f.get("signOut").hidden, true);
+  assert.equal(f.get("coordinatorLink").hidden, false);
   assert.equal(f.get("deviceCode").value, "");
   assert.equal(f.get("station").textContent, "Car-line iPad 1");
 });
@@ -686,4 +695,69 @@ test("on a phone, a selected household fills the screen and Back returns to the 
   assert.equal(body.contains("phoneDetail"), false);
   f.run("switchView('packing');current='h-0';render()");
   assert.equal(body.contains("phoneDetail"), false);
+});
+
+test("coordinators get a Manage tab that loads setup, devices and coordinators", async () => {
+  const f = await client();
+  assert.equal(f.get("manageView").hidden, false);
+  assert.equal(f.get("signOut").hidden, false);
+  assert.equal(f.get("coordinatorLink").hidden, true);
+  assert.match(f.get("station").textContent, /coordinator@example.test · Administrator/);
+  f.server.devices = [
+    {
+      id: "a".repeat(32),
+      label: "Car-line iPad 1",
+      createdAt: new Date().toISOString(),
+      lastSeenAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 1e9).toISOString(),
+      revokedAt: null,
+    },
+  ];
+  await f.run("switchView('manage')");
+  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(f.get("managePanel").hidden, false);
+  assert.equal(f.get("checkinPanel").hidden, true);
+  assert.equal(f.get("manageView").attrs["aria-pressed"], "true");
+  assert.match(f.get("setupChecks").textContent, /Ready/);
+  assert.equal(f.get("setupTab").value, "101");
+  assert.match(f.get("deviceList").textContent, /Car-line iPad 1/);
+  assert.match(f.get("coordinatorList").textContent, /admin@example.test/);
+  f.get("coordinatorEmail").value = "new.helper@example.test";
+  await f.run("addCoordinator()");
+  assert.match(f.get("coordinatorInfo").textContent, /Account created/);
+  assert.match(f.get("coordinatorList").textContent, /new.helper@example.test/);
+  assert.equal(f.get("coordinatorEmail").value, "");
+  f.run("switchView('checkin')");
+  assert.equal(f.get("managePanel").hidden, true);
+  assert.equal(f.get("checkinPanel").hidden, false);
+});
+test("a non-administrator coordinator cannot manage coordinators", async () => {
+  const f = await client({ server: { owner: false } });
+  await f.run("switchView('manage')");
+  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(f.get("coordinatorAdmin").hidden, true);
+  assert.equal(f.get("coordinatorReadOnly").hidden, false);
+  assert.match(f.get("station").textContent, /· Coordinator/);
+  assert.ok(!f.server.calls.includes("listCoordinators"));
+});
+test("a pairing PIN shows instructions for the device", async () => {
+  const f = await client();
+  f.get("newDeviceLabel").value = "Car-line iPad 2";
+  await f.get("createDeviceCode").onclick();
+  const text = f.get("enrollmentCode").textContent;
+  assert.match(text, /123 456/);
+  assert.match(text, /https:\/\/pickup.example\/pickup/);
+  assert.match(text, /Expires in/);
+});
+test("devices never see Manage, and sign-out on a paired device returns to check-in", async () => {
+  const f = await client();
+  await f.run("signOut()");
+  assert.equal(f.run("assignedUrl"), "/pickup");
+  f.run("paired = false");
+  f.run("busy = false");
+  await f.run("signOut()");
+  assert.equal(f.run("assignedUrl"), "/pickup/manage?signedOut=1");
+  f.run("settings.admin = false");
+  f.run("switchView('manage')");
+  assert.equal(f.get("managePanel").hidden, true);
 });

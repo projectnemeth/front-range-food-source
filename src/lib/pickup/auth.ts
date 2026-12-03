@@ -20,6 +20,7 @@ export interface Actor {
   id: string;
   admin: boolean;
   owner?: boolean;
+  email?: string;
   device?: string;
   credential?: string;
   label?: string;
@@ -59,16 +60,16 @@ export async function coordinator(request: NextRequest) {
       401,
       "Coordinator sign-in required. Open /pickup/manage.",
     );
-  let uid: string;
+  let uid: string, email: string | undefined;
   try {
-    uid = (await adminAuth.verifySessionCookie(session, true)).uid;
+    ({ uid, email } = await adminAuth.verifySessionCookie(session, true));
   } catch {
     throw new PickupError(
       401,
       "Coordinator session expired. Open /pickup/manage.",
     );
   }
-  return coordinatorRole(uid);
+  return { ...(await coordinatorRole(uid)), email };
 }
 export async function device(request: NextRequest): Promise<Actor> {
   const credential = request.cookies.get(deviceCookie())?.value;

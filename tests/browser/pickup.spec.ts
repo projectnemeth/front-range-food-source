@@ -186,6 +186,7 @@ async function mockCoordinatorSignIn(
   page: Page,
   sessionStatus: number,
   sessionBody: string,
+  { signedIn = false } = {},
 ) {
   expect(process.env.FIREBASE_AUTH_EMULATOR_HOST).toBe("127.0.0.1:9099");
   const email = `pickup-${Date.now()}-${Math.random().toString(16).slice(2)}@example.test`;
@@ -202,18 +203,36 @@ async function mockCoordinatorSignIn(
     },
   );
   expect(created.ok).toBe(true);
-  let profileReads = 0;
+  let profileReads = 0,
+    session = signedIn;
   await page.route("**/api/profile", async (route) => {
     profileReads++;
     await route.fulfill({ status: 500, body: "" });
   });
   await page.route("**/api/pickup/session", async (route) => {
+    const post = route.request().method() === "POST";
+    if (!post && !session && sessionStatus === 200) {
+      await route.fulfill({
+        status: 401,
+        json: { error: "Coordinator sign-in required. Open /pickup/manage." },
+      });
+      return;
+    }
+    if (post && sessionStatus === 200) session = true;
     await route.fulfill({
       status: sessionStatus,
       contentType: "application/json",
       body: sessionBody,
     });
   });
+  // Stand-in for the workspace so the test observes the navigation only.
+  await page.route("**/pickup?coordinator=1", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "text/html",
+      body: "<!doctype html><title>Workspace</title><h1>Workspace</h1>",
+    }),
+  );
   return { email, profileReads: () => profileReads };
 }
 test("coordinator login explains empty server responses and stays on the pickup page", async ({
@@ -232,13 +251,13 @@ test("coordinator login explains empty server responses and stays on the pickup 
   await expect(page).toHaveURL(/\/pickup\/manage$/);
   expect(f.profileReads()).toBe(0);
 });
-test("coordinator-only account signs in without a food-ordering profile", async ({
+test("coordinator sign-in opens the workspace instead of returning to the form", async ({
   page,
 }) => {
   const f = await mockCoordinatorSignIn(
     page,
     200,
-    JSON.stringify({ ok: true, owner: false }),
+    JSON.stringify({ ok: true, owner: false, email: "x@example.test" }),
   );
   await page.goto("/pickup/manage");
   await page.getByLabel("Email", { exact: true }).fill(f.email);
@@ -246,8 +265,35 @@ test("coordinator-only account signs in without a food-ordering profile", async 
     .getByLabel("Password", { exact: true })
     .fill("FictionalPassword123!");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Signed in.");
+  await expect(page).toHaveURL(/\/pickup\?coordinator=1$/);
+  await expect(page.getByRole("heading", { name: "Workspace" })).toBeVisible();
   expect(f.profileReads()).toBe(0);
+});
+test("an already signed-in coordinator skips the form", async ({ page }) => {
+  await mockCoordinatorSignIn(
+    page,
+    200,
+    JSON.stringify({ owner: true, email: "x@example.test" }),
+    { signedIn: true },
+  );
+  await page.goto("/pickup/manage");
+  await expect(page).toHaveURL(/\/pickup\?coordinator=1$/);
+});
+test("signing out shows a confirmation and does not forward", async ({
+  page,
+}) => {
+  await mockCoordinatorSignIn(
+    page,
+    200,
+    JSON.stringify({ owner: true, email: "x@example.test" }),
+    { signedIn: true },
+  );
+  await page.goto("/pickup/manage?signedOut=1");
+  await expect(page.getByText("You’re signed out")).toBeVisible();
+  await expect(page).toHaveURL(/signedOut=1$/);
+  await expect(
+    page.getByRole("button", { name: "Sign in", exact: true }),
+  ).toBeVisible();
 });
 
 async function readyForCheckin(page: Page) {

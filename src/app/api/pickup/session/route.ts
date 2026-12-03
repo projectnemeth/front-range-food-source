@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { adminAuth, adminDb } from "@/lib/firebase-admin";
+import { adminAuth } from "@/lib/firebase-admin";
 import { identity, json } from "@/lib/server/http";
 import {
   sameOrigin,
@@ -19,9 +19,7 @@ export async function POST(request: NextRequest) {
     sameOrigin(request);
     const body = z
       .object({
-        action: z.enum(["login", "logout", "grant", "revoke"]),
-        email: z.string().email().optional(),
-        uid: z.string().max(128).optional(),
+        action: z.enum(["login", "logout"]),
       })
       .strict()
       .parse(await json(request));
@@ -32,48 +30,6 @@ export async function POST(request: NextRequest) {
         maxAge: 0,
       });
       return response;
-    }
-    if (body.action === "grant" || body.action === "revoke") {
-      const who = await coordinator(request);
-      if (!who.owner)
-        throw new PickupError(
-          403,
-          "Only an existing application administrator can manage coordinator access.",
-        );
-      if (body.action === "grant") {
-        if (!body.email)
-          throw new PickupError(400, "Enter the coordinator email.");
-        let account;
-        try {
-          account = await adminAuth.getUserByEmail(body.email);
-        } catch {
-          throw new PickupError(
-            404,
-            "Create this person's Firebase account first, then grant access.",
-          );
-        }
-        if (account.disabled)
-          throw new PickupError(409, "That account is disabled.");
-        await adminDb
-          .doc(`pickupCoordinators/${account.uid}`)
-          .set({
-            active: true,
-            grantedBy: who.id,
-            grantedAt: new Date().toISOString(),
-          });
-        return NextResponse.json({
-          ok: true,
-          message: "Coordinator access granted. Share /pickup/manage.",
-        });
-      }
-      if (!body.uid) throw new PickupError(400, "Choose a coordinator.");
-      await adminDb
-        .doc(`pickupCoordinators/${body.uid}`)
-        .set({ active: false, revokedBy: who.id }, { merge: true });
-      return NextResponse.json({
-        ok: true,
-        message: "Coordinator access revoked.",
-      });
     }
     const token = await identity(request);
     await coordinatorRole(token.uid);
@@ -99,13 +55,8 @@ export async function GET(request: NextRequest) {
   try {
     enabled();
     const who = await coordinator(request);
-    const grants = who.owner
-      ? (await adminDb.collection("pickupCoordinators").get()).docs.map(
-          (d) => ({ uid: d.id, active: d.data().active }),
-        )
-      : [];
     return NextResponse.json(
-      { owner: who.owner || false, coordinators: grants },
+      { owner: who.owner || false, email: who.email || null },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (e) {

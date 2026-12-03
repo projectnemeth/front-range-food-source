@@ -22,6 +22,11 @@ import {
   coordinatorRole,
   coordinatorCookie,
 } from "../src/lib/pickup/auth";
+import {
+  grantCoordinator,
+  listCoordinators,
+  revokeCoordinator,
+} from "../src/lib/pickup/coordinators";
 import { POST } from "../src/app/api/pickup/route";
 import { GET as worker } from "../src/app/api/pickup/worker/route";
 let env: RulesTestEnvironment;
@@ -580,7 +585,9 @@ test("coordinator login works with a role-only admin or a pickup grant and confi
       }),
     );
     assert.equal(confirmation.status, 200);
-    assert.equal((await confirmation.json()).owner, role === "admin");
+    const confirmed = await confirmation.json();
+    assert.equal(confirmed.owner, role === "admin");
+    assert.equal(confirmed.email, email);
   }
 });
 
@@ -831,4 +838,74 @@ test("attendance summary keeps phone and name text exactly, without a visible qu
   const row = putRows.find((r) => r[0] === registration.id)!;
   assert.equal(row[6], "+1 303 555 0100");
   assert.equal(row[5], "=Not a formula");
+});
+
+test("administrators add, list and remove coordinators, creating missing accounts", async () => {
+  const owner = { id: "user:owner", admin: true, owner: true },
+    stamp = Date.now(),
+    existing = `existing-${stamp}@example.test`,
+    fresh = `Fresh-${stamp}@Example.test`;
+  const adminUser = await adminAuth.createUser({
+    email: `admin-${stamp}@example.test`,
+  });
+  await adminDb.doc(`users/${adminUser.uid}`).set({ role: "ADMIN" });
+  const existingUser = await adminAuth.createUser({ email: existing });
+  const before = globalThis.fetch,
+    emailed: string[] = [];
+  globalThis.fetch = async (input, init) => {
+    if (String(input).includes("accounts:sendOobCode")) {
+      const body = JSON.parse(String(init?.body));
+      assert.equal(body.requestType, "PASSWORD_RESET");
+      emailed.push(body.email);
+      return Response.json({ email: body.email });
+    }
+    return before(input, init);
+  };
+  try {
+    const first = await grantCoordinator({ email: existing }, owner);
+    assert.equal(first.created, false);
+    assert.equal(emailed.length, 0);
+    const second = await grantCoordinator({ email: fresh }, owner);
+    assert.equal(second.created, true);
+    assert.equal(second.emailSent, true);
+    assert.deepEqual(emailed, [fresh.toLowerCase()]);
+    const made = await adminAuth.getUserByEmail(fresh.toLowerCase());
+    assert.equal((await coordinatorRole(made.uid)).admin, true);
+    assert.equal(
+      (await adminDb.doc(`users/${made.uid}`).get()).exists,
+      false,
+      "no food-ordering profile is created",
+    );
+    const listed = await listCoordinators();
+    assert.ok(listed.administrators.some((p) => p.uid === adminUser.uid));
+    assert.ok(listed.coordinators.some((p) => p.email === existing));
+    assert.ok(!listed.coordinators.some((p) => p.uid === adminUser.uid));
+    await revokeCoordinator({ uid: existingUser.uid }, owner);
+    await assert.rejects(coordinatorRole(existingUser.uid), /access/);
+    assert.ok(
+      !(await listCoordinators()).coordinators.some(
+        (p) => p.uid === existingUser.uid,
+      ),
+    );
+    await assert.rejects(
+      revokeCoordinator({ uid: adminUser.uid }, owner),
+      /Administrators always have pickup access/,
+    );
+  } finally {
+    globalThis.fetch = before;
+  }
+});
+test("only administrators can manage coordinators through the pickup API", async () => {
+  const coordinatorOnly = { id: "user:c", admin: true, owner: false };
+  await assert.rejects(
+    grantCoordinator({ email: "x@example.test" }, coordinatorOnly),
+    /Only an application administrator/,
+  );
+  await assert.rejects(
+    revokeCoordinator({ uid: "anyone" }, coordinatorOnly),
+    /Only an application administrator/,
+  );
+  // A paired device cannot reach coordinator methods at all.
+  const response = await POST(request("listCoordinators"));
+  assert.equal(response.status, 401);
 });

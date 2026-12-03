@@ -46,6 +46,12 @@ export function fakeServer(build) {
     outcome: "Submitted",
     paired: true,
     admin: true,
+    owner: true,
+    devices: [],
+    administrators: [
+      { uid: "admin-1", email: "admin@example.test", name: null },
+    ],
+    coordinators: [],
     deviceLabel: null,
     calls: [],
     status() {
@@ -147,6 +153,8 @@ export function fakeServer(build) {
           return {
             actor: server.deviceLabel ? "device:1" : "coordinator@example.test",
             admin: server.admin,
+            owner: server.admin && server.owner,
+            email: server.admin ? "coordinator@example.test" : null,
             deviceLabel: server.deviceLabel,
             configured: true,
             station: "Packing station",
@@ -272,7 +280,44 @@ export function fakeServer(build) {
             expiresAt: new Date(Date.now() + 600000).toISOString(),
           };
         case "listDeviceAccess":
-          return [];
+          return server.devices;
+        case "listCoordinators":
+          if (!server.owner)
+            throw httpError(
+              "Only an application administrator can manage coordinator access.",
+              403,
+            );
+          return {
+            administrators: server.administrators,
+            coordinators: server.coordinators,
+          };
+        case "grantCoordinator": {
+          if (!server.owner)
+            throw httpError(
+              "Only an application administrator can manage coordinator access.",
+              403,
+            );
+          const email = q.email.toLowerCase();
+          const created = email.startsWith("new");
+          server.coordinators.push({
+            uid: "uid-" + email,
+            email,
+            name: null,
+            grantedAt: new Date().toISOString(),
+          });
+          return {
+            created,
+            emailSent: created,
+            message: created
+              ? `Account created for ${email}.`
+              : `${email} can now sign in at /pickup/manage with their existing password.`,
+          };
+        }
+        case "revokeCoordinator":
+          server.coordinators = server.coordinators.filter(
+            (c) => c.uid !== q.uid,
+          );
+          return { message: "Coordinator access removed." };
         case "revokeDevice":
           return { id: q, revokedAt: new Date().toISOString() };
       }
