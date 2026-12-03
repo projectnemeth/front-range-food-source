@@ -1,6 +1,6 @@
 # Pickup check-in: Vercel + existing Firebase
 
-Build: `hosted-2026-12-02.1`. This is the only check-in implementation; the earlier Google Apps Script beta has been removed from the repository. It uses the existing Next.js/Firebase application, its existing Firebase Auth accounts, and isolated `pickup*` Firestore collections. Source responses stay in Google Sheets; the app writes FRFS attendance columns on each matching dated response tab and retains the FRFS Attendance summary tab.
+Build: `hosted-2026-12-02.2`. This is the only check-in implementation; the earlier Google Apps Script beta has been removed from the repository. It uses the existing Next.js/Firebase application, its existing Firebase Auth accounts, and isolated `pickup*` Firestore collections. Source responses stay in Google Sheets; the app writes FRFS attendance columns on each matching dated response tab and retains the FRFS Attendance summary tab.
 
 ## Staff and coordinator addresses
 
@@ -40,8 +40,8 @@ The report includes event ID/name, source ID/tab, name/phone/household size, Exp
 - Import explicitly enabled pickup tabs with the verified five-field mapping and known blank Date-header fallback. Source grid limit: 2,500 rows/100 columns per tab; 1,500 households across enabled events. Lists cap 1,500 households and 3,000 jobs per event; export caps 10,000 retained records. Imports are idempotent per registration; a timeout can leave a partial import and must be retried/reviewed before opening pickup. Do not run an import during a live pickup if its source is being reorganized.
 - One configured PrintNode printer, label dimensions and DPI per deployment. The renderer is checked against reference output (`tests/fixtures/pickup-labels.json`), including small stock, accents, car line and pre-packed bar. No automatic printer failover.
 - All paired iPads can read/check in enabled pickup events. No event-specific device assignment in this release. Coordinator operations require a coordinator session; devices cannot import, export, grant roles or issue PINs.
-- Coordinator grants can be revoked in Firestore `pickupCoordinators/{uid}.active=false` immediately; application ADMIN roles still confer owner access. Device revocation is in the app. The UI supports granting existing accounts; a full coordinator invitation/revocation list is follow-up work.
-- Setup can enable tabs. Retire an old event by setting `pickupEvents/{hash(eventId)}.enabled=false` through an authorized server/console procedure; self-service closure is follow-up work. Historical attendance exports remain.
+- Administrators add and remove coordinators in Manage → Coordinators (new accounts get a set-password email). Application ADMIN roles always confer owner access and can't be removed there. Device revocation is in the app.
+- Setup can enable tabs. Close an old event in Manage → Pickup event → Open pickup events → Close event (records `retiredAt`/`retiredBy`). Staff stop seeing it, and an iPad still showing it moves to the next open event. Its households and arrivals are kept and still export to its dated tab; enabling the same tab again reopens it.
 - No automatic source-import schedule in this release. Refresh source data before pickup and after relevant edits. Attendance scheduling does not import new registrations.
 - Arrivals recorded by the retired Apps Script beta are not imported. Start each pickup event in this app rather than switching an event that was already checked in elsewhere. Never replay historical print jobs.
 - Archival, restore drills, live multi-week Safari verification, and a real production Google/PrintNode rehearsal remain deployment gates. Local tests mock those external services; no real registrations have been imported by development tests.

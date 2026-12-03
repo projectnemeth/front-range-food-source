@@ -292,6 +292,25 @@ test("coordinator setup loads a tab and updates the event label without importin
     /Nothing was imported or printed/,
   );
 });
+test("coordinator closes an old pickup event; its attendance is kept and staff stop seeing it", async () => {
+  const f = await client();
+  await f.run("loadSetup()");
+  assert.match(f.get("setupResult").textContent, /Open pickup events/);
+  assert.match(f.get("setupResult").textContent, /Sample pickup event/);
+  await f.run("retireEvent(setupSnapshot.events[0])");
+  assert.ok(f.server.calls.includes("retirePickupEvent"));
+  assert.match(f.get("feedback").textContent, /Closed “Sample pickup event”/);
+  assert.equal(f.run("settings.events.length"), 0);
+  assert.doesNotMatch(f.get("setupResult").textContent, /Open pickup events/);
+  assert.equal(f.run("serverRecords.reduce((n,r)=>n+r.jobs.length,0)"), 0);
+});
+test("an iPad showing a pickup that was closed elsewhere explains it instead of a raw error", async () => {
+  const f = await client({ server: { admin: false, deviceLabel: "Car-line iPad 1" } });
+  f.server.event.enabled = false;
+  await f.run("runRefresh()");
+  assert.match(f.get("feedback").textContent, /Sample pickup event was closed/);
+  assert.equal(f.run("records.length"), 0);
+});
 test("service diagnostics show spooling without confirming physical labels", async () => {
   const f = await client();
   await f.run(

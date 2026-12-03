@@ -3,7 +3,7 @@ function httpError(message, status = 400) {
   return Object.assign(new Error(message), { status });
 }
 export function fakeServer(build) {
-  const event = { id: "event-1", label: "Sample pickup event" };
+  const event = { id: "event-1", label: "Sample pickup event", enabled: true };
   const records = [
     ["Maria Garcia", "(303) 555-0142", 5],
     ["James Thompson", "(720) 555-0118", 3],
@@ -158,7 +158,7 @@ export function fakeServer(build) {
             deviceLabel: server.deviceLabel,
             configured: true,
             station: "Packing station",
-            events: [event],
+            events: event.enabled ? [event] : [],
             lastSync: new Date().toISOString(),
           };
         case "getSetupChecklist":
@@ -179,16 +179,26 @@ export function fakeServer(build) {
               },
             ],
             tabs: [{ sheetId: 101, title: "Sample pickup tab" }],
-            events: [{ ...event, sourceSheetId: 101, enabled: true }],
+            events: event.enabled ? [{ ...event, sourceSheetId: 101 }] : [],
           };
         case "configurePickupEvent":
           event.label = q.label;
+          event.enabled = true;
           return {
             eventId: event.id,
             message: "Pickup event saved. Nothing was imported or printed.",
           };
         case "listRegistrations":
+          if (!event.enabled)
+            throw httpError("Select an enabled pickup event.", 409);
           return records;
+        case "retirePickupEvent":
+          if (q.eventId !== event.id || !event.enabled)
+            throw httpError("That pickup event is already closed.", 409);
+          event.enabled = false;
+          return {
+            message: `Closed “${event.label}”. Staff no longer see it; its attendance history is kept.`,
+          };
         case "syncResponses":
           return {
             imported: records.length,

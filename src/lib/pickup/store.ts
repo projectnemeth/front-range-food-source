@@ -587,15 +587,51 @@ export class PickupStore {
           409,
           "Setup changed in another session. Reload before saving.",
         );
-      tx.set(this.db.doc(`pickupEvents/${key(event.id)}`), event, {
-        merge: true,
-      });
+      tx.set(
+        this.db.doc(`pickupEvents/${key(event.id)}`),
+        // Enabling a closed tab again reopens it.
+        { ...event, retiredAt: FieldValue.delete(), retiredBy: FieldValue.delete() },
+        { merge: true },
+      );
       tx.set(ref, { version: (config?.version || 0) + 1 });
     });
     return {
       eventId: event.id,
       message:
         "Pickup enabled. Preview and refresh source data to import households.",
+    };
+  }
+  // Closing hides an event from staff and from imports. Its registrations, arrivals and
+  // dated-tab attendance are kept and still export; enabling the same tab again reopens it.
+  async retireEvent(input: unknown, actorId: string) {
+    const q = z
+      .object({ eventId: z.string().min(1).max(200), configVersion: z.string() })
+      .parse(input);
+    const label = await this.db.runTransaction(async (tx) => {
+      const ref = this.db.doc("pickupSettings/config"),
+        eventRef = this.db.doc(`pickupEvents/${key(q.eventId)}`),
+        syncRef = this.db.doc("pickupSync/attendance");
+      const [config, event] = await Promise.all([tx.get(ref), tx.get(eventRef)]);
+      if (String(config.data()?.version || 0) !== q.configVersion)
+        throw new PickupError(
+          409,
+          "Setup changed in another session. Reload before saving.",
+        );
+      const data = event.data() as PickupEvent | undefined;
+      if (!data?.enabled)
+        throw new PickupError(409, "That pickup event is already closed.");
+      tx.update(eventRef, {
+        enabled: false,
+        retiredAt: now(),
+        retiredBy: actorId,
+      });
+      tx.set(ref, { version: (config.data()?.version || 0) + 1 }, { merge: true });
+      // A final export writes any last arrivals to the event's dated tab.
+      tx.set(syncRef, { dirty: true }, { merge: true });
+      return data.label;
+    });
+    return {
+      message: `Closed “${label}”. Staff no longer see it; its attendance history is kept.`,
     };
   }
   async preview() {

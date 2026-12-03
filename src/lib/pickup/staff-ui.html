@@ -747,6 +747,15 @@
         margin: 6px 0 0;
         font-size: 14px;
       }
+      .openEvents {
+        margin-top: 20px;
+        padding-top: 16px;
+        border-top: 1px solid #e3eaed;
+      }
+      .openEvents h4 {
+        margin: 0 0 4px;
+        font-size: 15px;
+      }
       .person-row {
         display: flex;
         align-items: center;
@@ -1263,7 +1272,7 @@
       const coordinatorMode =
         document.body?.getAttribute("data-coordinator") === "true";
       // The server substitutes its build stamp on every page load.
-      const clientBuild = "hosted-2026-12-02.1";
+      const clientBuild = "hosted-2026-12-02.2";
       // Each iPad remembers its own car line; volunteers switch it only when they change lines.
       const lineStorageKey = "frfs_car_line_v1";
       const arrivalDrafts = new Map();
@@ -2570,10 +2579,30 @@
           box.append(job);
         });
       }
-      async function refresh() {
+      async function refresh(retried) {
         // Only the newest read is applied, so a slow background read cannot undo a check-in.
         const seq = ++readSeq;
-        const data = await api("listRegistrations", $("event").value);
+        let data;
+        try {
+          data = await api("listRegistrations", $("event").value);
+        } catch (e) {
+          // A coordinator closed this event: move this iPad to the events still open.
+          if (retried || !/Select an enabled pickup event/.test(e.message)) throw e;
+          const closed =
+            settings?.events?.find((x) => x.id === $("event").value)?.label ||
+            "That pickup";
+          settings = await api("getStation");
+          fillEventPicker();
+          current = null;
+          selected.clear();
+          if (!settings.events.length) {
+            records = [];
+            render();
+            throw new Error(closed + " was closed. A coordinator must open a pickup event.");
+          }
+          note(closed + " was closed by a coordinator. Showing " + settings.events[0].label + ".");
+          return refresh(true);
+        }
         if (seq !== readSeq) return;
         records = data;
         $("emptyEvent").hidden = records.length > 0;
@@ -2920,6 +2949,93 @@
           buttons,
           output,
         );
+        renderOpenEvents(box);
+      }
+      // Open events with a Close button, so old pickups stop showing on iPads.
+      function renderOpenEvents(box) {
+        if (!setupSnapshot.events.length) return;
+        const wrap = el("div", undefined, "openEvents");
+        wrap.append(el("h4", "Open pickup events"));
+        setupSnapshot.events.forEach((e) => {
+          const row = el("div", undefined, "person-row"),
+            info = el("div");
+          info.append(
+            el("strong", e.label),
+            el(
+              "span",
+              (e.pickupDate ? "Pickup " + e.pickupDate + " · " : "") +
+                "Tab " +
+                (e.sourceTitle || e.sourceSheetId),
+            ),
+          );
+          const close = el("button", "Close event");
+          close.setAttribute("aria-label", "Close pickup event " + e.label);
+          close.onclick = () => retireEvent(e);
+          row.append(info, close);
+          wrap.append(row);
+        });
+        wrap.append(
+          el(
+            "p",
+            "Close a pickup once it's over. Staff stop seeing it; its households and attendance stay saved and still export. Enable the same tab again to reopen it.",
+            "small muted",
+          ),
+        );
+        box.append(wrap);
+      }
+      async function retireEvent(e) {
+        if (
+          busy ||
+          !confirm(
+            "Close pickup “" +
+              e.label +
+              "”? iPads and phones will stop showing it. Attendance already recorded is kept and still saved to the sheet.",
+          )
+        )
+          return;
+        setBusy(true);
+        try {
+          const result = await api("retirePickupEvent", {
+            eventId: e.id,
+            configVersion: setupSnapshot.configVersion,
+          });
+          await reloadEvents();
+          setupSnapshot = await api("getSetupChecklist");
+          renderSetup();
+          note(result.message);
+        } catch (err) {
+          note(err.message, true);
+        } finally {
+          setBusy(false);
+        }
+      }
+      // Re-read events after setup changes and keep the current selection when it still exists.
+      async function reloadEvents(selectId) {
+        const previous = selectId || $("event").value;
+        settings = await api("getStation");
+        fillEventPicker();
+        if (settings.events.some((e) => e.id === previous))
+          $("event").value = previous;
+        current = null;
+        selected.clear();
+        if (settings.events.length) await refresh();
+        else {
+          records = [];
+          render();
+        }
+      }
+      function fillEventPicker() {
+        $("event").replaceChildren();
+        settings.events.forEach((e) => {
+          const option = el("option", e.label);
+          option.value = e.id;
+          $("event").append(option);
+        });
+        // Phones hide the event picker when there is nothing to choose.
+        $("eventField").classList.toggle(
+          "singleEvent",
+          settings.events.length < 2,
+        );
       }
       async function loadSetup() {
         if (busy) return;
@@ -2955,17 +3071,7 @@
             label,
             configVersion: setupSnapshot.configVersion,
           });
-          settings = await api("getStation");
-          $("event").replaceChildren();
-          settings.events.forEach((e) => {
-            const option = el("option", e.label);
-            option.value = e.id;
-            $("event").append(option);
-          });
-          $("event").value = result.eventId;
-          current = null;
-          selected.clear();
-          await refresh();
+          await reloadEvents(result.eventId);
           setupSnapshot = await api("getSetupChecklist");
           renderSetup();
           note(result.message);
@@ -3466,17 +3572,7 @@
         $("coordinatorAdmin").hidden = !settings.owner;
         $("coordinatorReadOnly").hidden = !!settings.owner;
         $("coordinatorLede").hidden = !settings.owner;
-        $("event").replaceChildren();
-        settings.events.forEach((e) => {
-          const option = el("option", e.label);
-          option.value = e.id;
-          $("event").append(option);
-        });
-        // Phones hide the event picker when there is nothing to choose.
-        $("eventField").classList.toggle(
-          "singleEvent",
-          settings.events.length < 2,
-        );
+        fillEventPicker();
         $("syncTime").textContent = settings.lastSync
           ? "Source refreshed " + new Date(settings.lastSync).toLocaleString()
           : "Source has not been imported yet";

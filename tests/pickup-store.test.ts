@@ -653,6 +653,43 @@ test("a walk-up is written to its dated tab by automatic attendance sync without
   assert.equal(sends, 0);
 });
 
+test("closing a pickup event hides it from staff and keeps its attendance exporting", async () => {
+  await store.action(action({ action: "checkinOnly" }), "device:1");
+  const version = String(
+    (await adminDb.doc("pickupSettings/config").get()).data()?.version || 0,
+  );
+  await assert.rejects(
+    store.retireEvent({ eventId: "sheet-12", configVersion: "stale" }, "coord"),
+    /Setup changed/,
+  );
+  const result = await store.retireEvent(
+    { eventId: "sheet-12", configVersion: version },
+    "coord",
+  );
+  assert.match(result.message, /Closed/);
+  const saved = (
+    await adminDb.doc(`pickupEvents/${key("sheet-12")}`).get()
+  ).data();
+  assert.equal(saved?.enabled, false);
+  assert.equal(saved?.retiredBy, "coord");
+  assert.equal((await store.events()).length, 0);
+  await assert.rejects(store.list("sheet-12"), /Select an enabled pickup event/);
+  await assert.rejects(
+    store.retireEvent(
+      { eventId: "sheet-12", configVersion: String(Number(version) + 1) },
+      "coord",
+    ),
+    /already closed/,
+  );
+  // Arrivals recorded before closing still export to the dated tab.
+  assert.equal(
+    (await adminDb.doc("pickupSync/attendance").get()).data()?.dirty,
+    true,
+  );
+  await store.exportAttendance();
+  assert.equal(displayed()[1][5], "Arrived");
+  assert.ok((await store.reg(registration.id).get()).data()?.checkedInAt);
+});
 test("enabled pickup events default to the newest dated tab", async () => {
   await adminDb
     .doc(`pickupEvents/${key("sheet-12")}`)

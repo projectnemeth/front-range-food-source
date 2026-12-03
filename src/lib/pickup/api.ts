@@ -39,6 +39,7 @@ const staff = new Set([
 const coordinatorMethods = new Set([
   "getSetupChecklist",
   "configurePickupEvent",
+  "retirePickupEvent",
   "previewSheetImport",
   "syncResponses",
   "resolveDuplicate",
@@ -276,6 +277,9 @@ export async function pickupPost(request: NextRequest) {
       case "configurePickupEvent":
         result = await store.configureEvent(args[0]);
         break;
+      case "retirePickupEvent":
+        result = await store.retireEvent(args[0], who.id);
+        break;
       case "previewSheetImport":
         result = (await store.preview()).map(({ parsed, event, ...safe }) => {
           void parsed;
@@ -353,7 +357,14 @@ export async function pickupPost(request: NextRequest) {
         };
         break;
     }
-    if (["requestAction", "addWalkIn", "listRegistrations"].includes(method)) {
+    if (
+      [
+        "requestAction",
+        "addWalkIn",
+        "listRegistrations",
+        "retirePickupEvent",
+      ].includes(method)
+    ) {
       after(async () => {
         await store.syncAttendance();
       });
