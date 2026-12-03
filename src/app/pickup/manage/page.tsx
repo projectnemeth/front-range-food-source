@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 import { pickupResponse } from "@/lib/pickup/client";
+import BrandMark from "@/components/BrandMark";
 import styles from "./manage.module.css";
 
 // The coordinator workspace is the Manage tab of the pickup station.
@@ -10,32 +11,11 @@ const WORKSPACE = "/pickup?coordinator=1";
 // Guards against a forward/redirect loop if the session check and the workspace disagree.
 const FORWARD_KEY = "frfs_pickup_forwarded_at";
 
-function BrandMark() {
-  return (
-    <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
-      <rect width="40" height="40" rx="10" fill="#22634e" />
-      <path
-        d="M20 27V17m0 0c0-4 3-7 7-7 0 4-3 7-7 7Zm0 3c0-3.5-2.6-6-6-6 0 3.5 2.6 6 6 6Z"
-        fill="none"
-        stroke="#fff"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M11 27h18l-2 5H13z"
-        fill="#e5edba"
-        stroke="#fff"
-        strokeWidth="1.6"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 function forwardedRecently() {
   try {
-    return Date.now() - Number(sessionStorage.getItem(FORWARD_KEY) || 0) < 15000;
+    return (
+      Date.now() - Number(sessionStorage.getItem(FORWARD_KEY) || 0) < 15000
+    );
   } catch {
     return false;
   }
@@ -183,8 +163,8 @@ export default function PickupManage() {
         )}
         {stage === "checking" ? (
           <p className={styles.opening}>
-            <span className={styles.spinner} aria-hidden="true" /> Checking
-            your sign-in…
+            <span className={styles.spinner} aria-hidden="true" /> Checking your
+            sign-in…
           </p>
         ) : (
           <form onSubmit={login} className={styles.form}>

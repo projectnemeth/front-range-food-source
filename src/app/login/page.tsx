@@ -27,25 +27,23 @@ export default function LoginPage() {
   };
 
   return (
-    <div
-      className="flex justify-center items-center"
-      style={{ minHeight: "60vh" }}
-    >
-      <div className="card" style={{ width: "100%", maxWidth: "400px" }}>
-        <h1 className="text-xl text-center mb-md">{t("common.login")}</h1>
+    <div className="page-narrow">
+      <div className="card">
+        <h1 className="card-title mb-lg">{t("common.login")}</h1>
         {error && (
-          <div
-            className="text-center mb-md"
-            style={{ color: "var(--color-error)" }}
-          >
+          <p className="notice notice-error mb-md" role="alert">
             {error}
-          </div>
+          </p>
         )}
         <form onSubmit={handleLogin} className="flex flex-col gap-md">
           <div>
-            <label className="label">{t("common.email")}</label>
+            <label className="label" htmlFor="login-email">
+              {t("common.email")}
+            </label>
             <input
+              id="login-email"
               type="email"
+              autoComplete="username"
               className="input"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -53,34 +51,35 @@ export default function LoginPage() {
             />
           </div>
           <div>
-            <label className="label">{t("common.password")}</label>
+            <div className="flex justify-between items-center">
+              <label className="label" htmlFor="login-password">
+                {t("common.password")}
+              </label>
+              <Link href="/forgot-password" className="link text-sm mb-xs">
+                {t("home.forgotPassword")}
+              </Link>
+            </div>
             <input
+              id="login-password"
               type="password"
+              autoComplete="current-password"
               className="input"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
             />
           </div>
-          <button type="submit" className="btn btn-primary">
+          <button type="submit" className="btn btn-primary btn-block mt-sm">
             {t("common.login")}
           </button>
         </form>
-        <div className="text-center mt-md text-sm flex flex-col gap-sm">
-          <Link
-            href="/forgot-password"
-            style={{ color: "var(--color-text-muted)" }}
-          >
-            {t("home.forgotPassword")}
-          </Link>
-          <div>
-            {t("home.noAccount")}{" "}
-            <Link href="/register" style={{ color: "var(--color-primary)" }}>
-              {t("home.registerHere")}
-            </Link>
-          </div>
-        </div>
       </div>
+      <p className="text-center mt-lg text-muted">
+        {t("home.noAccount")}{" "}
+        <Link href="/register" className="link">
+          {t("home.registerHere")}
+        </Link>
+      </p>
     </div>
   );
 }
