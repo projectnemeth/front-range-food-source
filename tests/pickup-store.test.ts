@@ -12,7 +12,7 @@ import {
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { NextRequest } from "next/server";
 import { adminDb, adminAuth } from "../src/lib/firebase-admin";
-import { PickupStore } from "../src/lib/pickup/store";
+import { PickupStore, printerHealth } from "../src/lib/pickup/store";
 import { key, normalize, type Registration } from "../src/lib/pickup/model";
 import {
   createPairing,
@@ -124,6 +124,11 @@ beforeEach(async () => {
       if (init?.method === "POST") {
         sends++;
         if (printMode === "timeout") throw Error("timeout");
+        if (printMode === "badKey")
+          return Response.json(
+            { code: "BadRequest", message: "API Key not found" },
+            { status: 401 },
+          );
         return Response.json(12345, { status: 201 });
       }
       return Response.json([
@@ -1278,4 +1283,65 @@ test("only administrators can manage coordinators through the pickup API", async
   // A paired device cannot reach coordinator methods at all.
   const response = await POST(request("listCoordinators"));
   assert.equal(response.status, 401);
+});
+
+test("a rejected print job records what PrintNode said", async () => {
+  printMode = "badKey";
+  const result = await store.action(action(), "device:1");
+  assert.equal(result.job?.status, "Failed");
+  assert.match(result.job?.failureReason || "", /401 API Key not found/);
+  assert.match(result.job?.failureReason || "", /API key/);
+  assert.equal(sends, 1);
+});
+
+test("the setup check asks PrintNode whether the key and printer work", async () => {
+  const fetchBefore = globalThis.fetch;
+  let reply: () => Response = () => Response.json([]);
+  globalThis.fetch = async (input, init) =>
+    String(input) === "https://api.printnode.com/printers/12"
+      ? reply()
+      : fetchBefore(input, init);
+  const printer = (state: string, computer: string) =>
+    Response.json([
+      {
+        id: 12,
+        name: "Packing Zebra",
+        state,
+        computer: { name: "Station laptop", state: computer },
+      },
+    ]);
+  try {
+    reply = () => printer("online", "connected");
+    let health = await printerHealth();
+    assert.equal(health.ok, true);
+    assert.match(health.detail, /Packing Zebra \(ID 12\) is online/);
+
+    reply = () =>
+      Response.json({ message: "API Key not found" }, { status: 401 });
+    health = await printerHealth();
+    assert.equal(health.ok, false);
+    assert.match(health.detail, /API key/);
+
+    reply = () => Response.json([]);
+    health = await printerHealth();
+    assert.equal(health.ok, false);
+    assert.match(
+      health.detail,
+      /Printer ID 12 is not on this PrintNode account/,
+    );
+
+    reply = () => printer("online", "disconnected");
+    health = await printerHealth();
+    assert.equal(health.ok, false);
+    assert.match(health.detail, /Station laptop is not connected/);
+
+    reply = () => {
+      throw Error("offline");
+    };
+    health = await printerHealth();
+    assert.equal(health.ok, false);
+    assert.match(health.detail, /Could not reach PrintNode/);
+  } finally {
+    globalThis.fetch = fetchBefore;
+  }
 });

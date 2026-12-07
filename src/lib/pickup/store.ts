@@ -65,6 +65,96 @@ export function printer() {
     );
   return parsed.data;
 }
+const printNodeAuth = () =>
+  "Basic " +
+  Buffer.from(process.env.PRINTNODE_API_KEY + ":").toString("base64");
+/** Staff-facing reason for a print job PrintNode refused, naming what to fix. */
+export async function printNodeRejection(response: Response) {
+  let message = "";
+  try {
+    const body = (await response.json()) as { message?: unknown };
+    if (typeof body?.message === "string") message = body.message.trim();
+  } catch {
+    /* Body is optional; the status code still says enough. */
+  }
+  const said = `PrintNode said: ${response.status}${message ? ` ${message.slice(0, 200)}` : ""}.`;
+  const fix =
+    response.status === 401 || response.status === 403
+      ? "Check the PrintNode API key in the app's settings"
+      : /printer/i.test(message)
+        ? "Check the printer ID in the app's settings"
+        : "Check the PrintNode configuration";
+  return `Print service rejected this job. ${said} ${fix} before reprinting.`;
+}
+/** Asks PrintNode whether the configured key works and the printer is online. */
+export async function printerHealth(): Promise<{
+  ok: boolean;
+  detail: string;
+}> {
+  let profile;
+  try {
+    profile = printer();
+  } catch (e) {
+    return { ok: false, detail: (e as Error).message };
+  }
+  let response: Response;
+  try {
+    response = await fetch(`https://api.printnode.com/printers/${profile.id}`, {
+      headers: { Authorization: printNodeAuth() },
+      signal: AbortSignal.timeout(8000),
+      cache: "no-store",
+    });
+  } catch {
+    return {
+      ok: false,
+      detail:
+        "Could not reach PrintNode. Check the internet connection and try again.",
+    };
+  }
+  if (response.status === 401 || response.status === 403)
+    return {
+      ok: false,
+      detail:
+        "PrintNode did not accept the API key. Replace PRINTNODE_API_KEY with an active key from your PrintNode account, then redeploy.",
+    };
+  if (!response.ok)
+    return {
+      ok: false,
+      detail: `PrintNode answered ${response.status}. Try again shortly.`,
+    };
+  const found = (await response.json().catch(() => null)) as
+    | {
+        id: number;
+        name?: string;
+        state?: string;
+        computer?: { name?: string; state?: string };
+      }[]
+    | null;
+  const p = Array.isArray(found)
+    ? found.find((x) => x?.id === profile.id)
+    : undefined;
+  if (!p)
+    return {
+      ok: false,
+      detail: `Printer ID ${profile.id} is not on this PrintNode account. Set the printer ID in PICKUP_PRINTER_CONFIG, then redeploy.`,
+    };
+  const name = p.name || `Printer ${profile.id}`,
+    computer = p.computer?.name || "its computer";
+  if (p.computer?.state !== "connected")
+    return {
+      ok: false,
+      detail: `${name} is set up, but ${computer} is not connected to PrintNode. Turn it on and make sure PrintNode is running.`,
+    };
+  if (p.state !== "online")
+    return {
+      ok: false,
+      detail: `${name} on ${computer} is ${p.state || "not online"}. Check that the printer is on and plugged in.`,
+    };
+  return {
+    ok: true,
+    detail: `${name} (ID ${profile.id}) is online on ${computer}. Verify physical labels before live use.`,
+  };
+}
 const now = () => new Date().toISOString();
 const REPORT_HEADERS = [
   "Registration ID",
@@ -442,9 +532,7 @@ export class PickupStore {
       const response = await fetch("https://api.printnode.com/printjobs", {
         method: "POST",
         headers: {
-          Authorization:
-            "Basic " +
-            Buffer.from(process.env.PRINTNODE_API_KEY + ":").toString("base64"),
+          Authorization: printNodeAuth(),
           "Content-Type": "application/json",
           "X-Idempotency-Key": claimed.id,
         },
@@ -472,8 +560,8 @@ export class PickupStore {
         response.status !== 409
       ) {
         status = "Failed";
-        failureReason =
-          "Print service rejected this job. Check configuration before reprinting.";
+        failureReason = await printNodeRejection(response);
+        console.error(`PrintNode rejected job ${claimed.id}: ${failureReason}`);
       }
     } catch {
       /* Ambiguous dispatch stays unknown, never automatically retried. */
@@ -508,9 +596,7 @@ export class PickupStore {
       `https://api.printnode.com/printjobs/${j.providerId}/states`,
       {
         headers: {
-          Authorization:
-            "Basic " +
-            Buffer.from(process.env.PRINTNODE_API_KEY + ":").toString("base64"),
+          Authorization: printNodeAuth(),
         },
         signal: AbortSignal.timeout(15000),
         cache: "no-store",

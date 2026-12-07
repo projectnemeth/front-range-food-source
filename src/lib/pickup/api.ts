@@ -18,7 +18,7 @@ import {
   enabled,
 } from "./auth";
 import { BUILD, PickupError } from "./model";
-import { PickupStore, actionSchema, printer } from "./store";
+import { PickupStore, actionSchema, printer, printerHealth } from "./store";
 import { tabs } from "./google";
 import {
   grantCoordinator,
@@ -221,23 +221,11 @@ export async function pickupPost(request: NextRequest) {
                 : "Google access unavailable.",
           });
         }
-        try {
-          printer();
-          checks.push({
-            key: "printer",
-            label: "PrintNode configuration",
-            ok: true,
-            detail:
-              "Configuration present. Verify physical labels before live use.",
-          });
-        } catch (e) {
-          checks.push({
-            key: "printer",
-            label: "PrintNode configuration",
-            ok: false,
-            detail: (e as Error).message,
-          });
-        }
+        checks.push({
+          key: "printer",
+          label: "PrintNode printer",
+          ...(await printerHealth()),
+        });
         const attendance = (
           await adminDb.doc("pickupSync/attendance").get()
         ).data();
