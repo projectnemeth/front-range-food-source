@@ -12,11 +12,13 @@ import {
   printerSchema,
   arrivalSchema,
   publicJob,
+  bridgeTimeouts,
   type Registration,
   type Job,
   type PickupEvent,
 } from "./model";
 import { renderZpl_ } from "./label";
+import { bridgeHealth } from "./bridge";
 import {
   columnName,
   planDatedAttendance,
@@ -50,6 +52,12 @@ export const actionSchema = z
   })
   .strict();
 export type Action = z.infer<typeof actionSchema>;
+/** How labels reach the printer: PrintNode (default) or our own print bridge on the packing Mac. */
+export function printProvider(): "printnode" | "bridge" {
+  return process.env.PICKUP_PRINT_PROVIDER?.trim() === "bridge"
+    ? "bridge"
+    : "printnode";
+}
 export function printer() {
   let input: unknown;
   try {
@@ -58,7 +66,15 @@ export function printer() {
     throw new PickupError(503, "Printer configuration must be JSON.");
   }
   const parsed = printerSchema.safeParse(input);
-  if (!parsed.success || !process.env.PRINTNODE_API_KEY)
+  if (printProvider() === "bridge") {
+    if (!parsed.success || !process.env.PICKUP_BRIDGE_SECRET)
+      throw new PickupError(
+        503,
+        "Configure the print bridge secret and the printer DPI and label dimensions.",
+      );
+    return parsed.data;
+  }
+  if (!parsed.success || !parsed.data.id || !process.env.PRINTNODE_API_KEY)
     throw new PickupError(
       503,
       "Configure the PrintNode key and printer ID, DPI and label dimensions.",
@@ -86,8 +102,11 @@ export async function printNodeRejection(response: Response) {
         : "Check the PrintNode configuration";
   return `Print service rejected this job. ${said} ${fix} before reprinting.`;
 }
-/** Asks PrintNode whether the configured key works and the printer is online. */
-export async function printerHealth(): Promise<{
+/**
+ * Asks PrintNode whether the configured key works and the printer is online, or, with the
+ * print bridge, when the packing Mac last checked in and what the printer said.
+ */
+export async function printerHealth(db?: Firestore): Promise<{
   ok: boolean;
   detail: string;
 }> {
@@ -96,6 +115,11 @@ export async function printerHealth(): Promise<{
     profile = printer();
   } catch (e) {
     return { ok: false, detail: (e as Error).message };
+  }
+  if (printProvider() === "bridge") {
+    if (!db)
+      return { ok: false, detail: "Print bridge status is unavailable." };
+    return bridgeHealth(db);
   }
   let response: Response;
   try {
@@ -366,7 +390,7 @@ export class PickupStore {
           createdAt: stamp,
           actor,
           station: "Food packing station",
-          printerId: profile.id,
+          printerId: profile.id ?? 0,
           zpl: renderZpl_(r, profile, request.copies, arrival),
           arrival,
           prepackedReason: r.prepackedReason || null,
@@ -480,7 +504,8 @@ export class PickupStore {
     };
   }
   async dispatch(id: string) {
-    if (!process.env.PRINTNODE_API_KEY)
+    const bridge = printProvider() === "bridge";
+    if (!bridge && !process.env.PRINTNODE_API_KEY)
       throw new PickupError(
         503,
         "PrintNode is not configured; the saved job remains prepared.",
@@ -517,6 +542,21 @@ export class PickupStore {
           status: "Failed",
           failureReason:
             "Source changed before dispatch. Review and explicitly reprint.",
+        });
+        return null;
+      }
+      if (bridge) {
+        // Queued for the packing Mac to collect; it prints and reports back.
+        const stamp = now();
+        tx.update(ref, {
+          status: "Submitted",
+          provider: "bridge",
+          bridgeState: "queued",
+          queuedAt: stamp,
+          providerId: "bridge:" + id.slice(0, 12),
+          providerState: "new",
+          providerCheckedAt: stamp,
+          failureReason: null,
         });
         return null;
       }
@@ -580,6 +620,7 @@ export class PickupStore {
     const ref = this.job(id),
       j = (await ref.get()).data() as Job | undefined;
     if (!j) throw new PickupError(404, "Print job not found.");
+    if (j.provider === "bridge") return this.checkBridgeJob(id);
     if (!j.providerId || !/^\d+$/.test(j.providerId))
       throw new PickupError(
         409,
@@ -629,6 +670,16 @@ export class PickupStore {
     };
     await ref.update(change);
     return publicJob({ ...j, ...change });
+  }
+  /** Bridge jobs need no outside call: apply any time limit that has run out, then report. */
+  async checkBridgeJob(id: string) {
+    const ref = this.job(id);
+    return this.db.runTransaction(async (tx) => {
+      const j = (await tx.get(ref)).data() as Job;
+      const change = { ...bridgeTimeouts(j), providerCheckedAt: now() };
+      tx.update(ref, change);
+      return publicJob({ ...j, ...change });
+    });
   }
   async confirmPrinted(id: string) {
     const ref = this.job(id);

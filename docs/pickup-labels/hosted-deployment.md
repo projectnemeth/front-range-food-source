@@ -25,6 +25,8 @@ A paired device receives an opaque Secure/HttpOnly/SameSite=Strict cookie in pro
 9. Open Attendance history controls. Sync now verifies permissions and writes a first report. Enable scheduled sync marks it enabled in Firestore; the worker schedule below is also required. If the retired Apps Script beta was ever deployed, delete or disable its scheduled attendance trigger so only this app writes FRFS Attendance.
 10. Perform a one-household fictional physical print test through the existing awake Mac/PrintNode/ZD421 before real pickup. Submitted/done does not prove physical output.
 
+Labels can go through our own print bridge on the packing Mac instead of PrintNode (`PICKUP_PRINT_PROVIDER=bridge`). See [print-bridge-plan.md](print-bridge-plan.md).
+
 ## Background worker and attendance export
 
 `GET /api/pickup/worker` requires `Authorization: Bearer <CRON_SECRET>`. It dispatches at most five never-dispatched Prepared jobs and, when enabled/dirty, exports attendance. It awaits its work; no unawaited background promises or ephemeral in-memory queue. The immediate check-in request normally dispatches its own saved job. Prepared jobs left by a crash can be resumed by the worker within their two-minute dispatch window. Older unsent requests fail visibly and require an explicit reprint, so a delayed scheduler cannot send stale packing labels. Sending/unknown jobs are never automatically replayed.

@@ -1633,6 +1633,11 @@
           return;
         }
         if (!job || job.status === "Confirmed by staff") return;
+        // The print bridge reports its own reason, such as an empty label roll.
+        if (["Failed", "Outcome unknown"].includes(job.status)) {
+          raisePrintAlert(jobId, name, guidance(job));
+          return;
+        }
         if (["error", "expired"].includes(job.providerState)) {
           raisePrintAlert(jobId, name, serviceGuidance(job));
           return;

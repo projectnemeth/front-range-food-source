@@ -17,7 +17,8 @@ export const arrivalSchema = z
   .strict();
 export type Arrival = z.infer<typeof arrivalSchema>;
 export const printerSchema = z.object({
-  id: z.number().int().positive(),
+  // PrintNode's printer ID. The print bridge talks to one printer, so it needs none.
+  id: z.number().int().positive().optional(),
   dpi: z.union([z.literal(203), z.literal(300)]),
   widthIn: z.number().min(1.5).max(4.1),
   heightIn: z.number().min(1).max(4),
@@ -94,6 +95,13 @@ export interface Job {
   station: string;
   printerId: number;
   zpl: string;
+  /** Who delivers the label. Missing means PrintNode (jobs from before the bridge). */
+  provider?: "printnode" | "bridge";
+  bridgeState?: BridgeState;
+  queuedAt?: string;
+  claimId?: string | null;
+  claimedAt?: string | null;
+  finishedAt?: string | null;
   arrival: Arrival | null;
   prepackedReason: string | null;
   providerId?: string | null;
@@ -102,6 +110,44 @@ export interface Job {
   failureReason?: string | null;
   confirmedAt?: string | null;
   reason: string;
+}
+export type BridgeState =
+  "queued" | "claimed" | "printed" | "failed" | "expired" | "unknown";
+/** A queued label the print bridge has not collected in this time is never printed. */
+export const BRIDGE_EXPIRY_MS = 120000;
+/** A collected label with no result after this time may or may not have printed. */
+export const BRIDGE_LEASE_MS = 45000;
+/**
+ * The state a bridge job has reached by `nowMs` once its time limits are applied, or
+ * null when nothing has run out. Bridge jobs reuse PrintNode's state names
+ * (new, sent_to_client, done, error, expired, unknown), so the iPad screens treat both alike.
+ */
+export function bridgeTimeouts(
+  job: Job,
+  nowMs = Date.now(),
+): Partial<Job> | null {
+  if (job.provider !== "bridge") return null;
+  if (
+    job.bridgeState === "queued" &&
+    nowMs - Date.parse(job.queuedAt || job.createdAt) > BRIDGE_EXPIRY_MS
+  )
+    return { bridgeState: "expired", providerState: "expired" };
+  if (
+    job.bridgeState === "claimed" &&
+    nowMs - Date.parse(job.claimedAt || "") > BRIDGE_LEASE_MS
+  )
+    return {
+      bridgeState: "unknown",
+      providerState: "unknown",
+      ...(job.status === "Confirmed by staff"
+        ? {}
+        : {
+            status: "Outcome unknown",
+            failureReason:
+              "The packing Mac collected this label but never said whether it printed. Check the printer before reprinting.",
+          }),
+    };
+  return null;
 }
 export class PickupError extends Error {
   constructor(
@@ -254,9 +300,11 @@ export function mergeSource(
     sourceMissing: false,
   };
 }
-export const publicJob = (job: Job) => {
-  const { zpl: _zpl, ...safe } = job;
+export const publicJob = (stored: Job) => {
+  const job = { ...stored, ...bridgeTimeouts(stored) };
+  const { zpl: _zpl, claimId: _claimId, ...safe } = job;
   void _zpl;
+  void _claimId;
   return {
     ...safe,
     status:

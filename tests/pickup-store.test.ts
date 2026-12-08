@@ -28,6 +28,8 @@ import {
   revokeCoordinator,
 } from "../src/lib/pickup/coordinators";
 import { POST } from "../src/app/api/pickup/route";
+import { POST as bridgePost } from "../src/app/api/pickup/bridge/route";
+import { PrintBridge } from "../src/lib/pickup/bridge";
 import { GET as worker } from "../src/app/api/pickup/worker/route";
 let env: RulesTestEnvironment;
 const store = new PickupStore(adminDb),
@@ -1345,3 +1347,174 @@ test("the setup check asks PrintNode whether the key and printer work", async ()
     globalThis.fetch = fetchBefore;
   }
 });
+
+// ---- Print bridge (the packing Mac in place of PrintNode) ----
+const bridge = new PrintBridge(adminDb);
+const BRIDGE_SECRET = "b".repeat(64);
+async function withBridge(run: () => Promise<void>) {
+  process.env.PICKUP_PRINT_PROVIDER = "bridge";
+  process.env.PICKUP_BRIDGE_SECRET = BRIDGE_SECRET;
+  try {
+    await run();
+  } finally {
+    delete process.env.PICKUP_PRINT_PROVIDER;
+    delete process.env.PICKUP_BRIDGE_SECRET;
+  }
+}
+const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+
+test("with the print bridge, a check-in queues the label for the Mac and never calls PrintNode", () =>
+  withBridge(async () => {
+    const first = await store.action(action(), "device:1");
+    assert.equal(sends, 0);
+    assert.equal(first.job?.status, "Submitted");
+    assert.equal(first.job?.providerState, "new");
+    assert.equal("zpl" in first.job!, false);
+
+    const claimed = await bridge.claim(0);
+    assert.equal(claimed.job?.id, first.job!.id);
+    assert.match(claimed.job!.zpl, /^\^XA/);
+    assert.equal((await bridge.claim(0)).job, null, "handed out only once");
+    assert.equal(
+      (await store.checkPrintStatus(first.job!.id)).providerState,
+      "sent_to_client",
+    );
+
+    await bridge.result({
+      op: "result",
+      id: claimed.job!.id,
+      claimId: claimed.job!.claimId,
+      outcome: "printed",
+    });
+    const done = await store.checkPrintStatus(first.job!.id);
+    assert.equal(done.status, "Submitted");
+    assert.equal(done.providerState, "done");
+    assert.equal("claimId" in done, false);
+  }));
+
+test("two Macs asking at once never both get the same label", () =>
+  withBridge(async () => {
+    await store.action(action(), "device:1");
+    const answers = await Promise.all([bridge.claim(0), bridge.claim(0)]);
+    assert.equal(answers.filter((a) => a.job).length, 1);
+  }));
+
+test("a label the Mac never collected expires instead of printing late", () =>
+  withBridge(async () => {
+    const first = await store.action(action(), "device:1");
+    await store.job(first.job!.id).update({ queuedAt: ago(180000) });
+    assert.equal((await bridge.claim(0)).job, null);
+    const job = await store.checkPrintStatus(first.job!.id);
+    assert.equal(job.providerState, "expired");
+  }));
+
+test("a collected label with no answer becomes Outcome unknown, and a late answer still counts", () =>
+  withBridge(async () => {
+    const first = await store.action(action(), "device:1");
+    const claimed = (await bridge.claim(0)).job!;
+    await store.job(first.job!.id).update({ claimedAt: ago(60000) });
+    const silent = await store.checkPrintStatus(first.job!.id);
+    assert.equal(silent.status, "Outcome unknown");
+    assert.equal((await bridge.claim(0)).job, null, "never handed out again");
+
+    await assert.rejects(
+      bridge.result({
+        op: "result",
+        id: claimed.id,
+        claimId: "00000000-0000-4000-8000-000000000000",
+        outcome: "printed",
+      }),
+      /no longer waiting/,
+    );
+    await bridge.result({
+      op: "result",
+      id: claimed.id,
+      claimId: claimed.claimId,
+      outcome: "printed",
+    });
+    const late = await store.checkPrintStatus(first.job!.id);
+    assert.equal(late.status, "Submitted");
+    assert.equal(late.providerState, "done");
+  }));
+
+test("a failed label shows the Mac's reason and can't be confirmed as printed", () =>
+  withBridge(async () => {
+    const first = await store.action(action(), "device:1");
+    const claimed = (await bridge.claim(0)).job!;
+    await bridge.result({
+      op: "result",
+      id: claimed.id,
+      claimId: claimed.claimId,
+      outcome: "failed",
+      reason:
+        "The label printer can't print: it is out of labels. Load a new roll.",
+    });
+    const job = await store.checkPrintStatus(first.job!.id);
+    assert.equal(job.status, "Failed");
+    assert.match(
+      job.failureReason || "",
+      /out of labels.*reprint with a reason/,
+    );
+    await assert.rejects(store.confirmPrinted(first.job!.id), /failed/);
+  }));
+
+test("labels sent through PrintNode are never collected by the bridge", async () => {
+  await store.action(action(), "device:1");
+  assert.equal(sends, 1);
+  await withBridge(async () => {
+    assert.equal((await bridge.claim(0)).job, null);
+  });
+});
+
+test("the bridge endpoint needs the bridge secret", () =>
+  withBridge(async () => {
+    const call = (auth: string) =>
+      bridgePost(
+        new Request("http://localhost/api/pickup/bridge", {
+          method: "POST",
+          headers: { Authorization: auth, "Content-Type": "application/json" },
+          body: JSON.stringify({ op: "claim", waitMs: 0 }),
+        }),
+      );
+    assert.equal((await call("")).status, 401);
+    assert.equal((await call("Bearer wrong")).status, 401);
+    process.env.CRON_SECRET = "test-worker-secret";
+    assert.equal((await call("Bearer test-worker-secret")).status, 401);
+    const ok = await call("Bearer " + BRIDGE_SECRET);
+    assert.equal(ok.status, 200);
+    assert.deepEqual(await ok.json(), { job: null, idle: false });
+  }));
+
+test("the setup check reports when the packing Mac last checked in", () =>
+  withBridge(async () => {
+    let health = await printerHealth(adminDb);
+    assert.equal(health.ok, false);
+    assert.match(health.detail, /never checked in/);
+
+    await bridge.heartbeat({
+      op: "heartbeat",
+      version: "test",
+      host: "Packing-Mac",
+      printer: { ok: true, detail: "Label printer ready." },
+    });
+    health = await printerHealth(adminDb);
+    assert.equal(health.ok, true);
+    assert.match(health.detail, /Packing-Mac\) checked in/);
+
+    await bridge.heartbeat({
+      op: "heartbeat",
+      version: "test",
+      host: "Packing-Mac",
+      printer: { ok: false, detail: "it is out of labels" },
+    });
+    health = await printerHealth(adminDb);
+    assert.equal(health.ok, false);
+    assert.match(health.detail, /needs attention: it is out of labels/);
+
+    await adminDb
+      .doc("pickupBridge/status")
+      .update({ lastSeenAt: ago(300000) });
+    health = await printerHealth(adminDb);
+    assert.equal(health.ok, false);
+    assert.match(health.detail, /has not checked in for 5 minutes/);
+  }));

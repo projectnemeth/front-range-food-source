@@ -18,7 +18,13 @@ import {
   enabled,
 } from "./auth";
 import { BUILD, PickupError } from "./model";
-import { PickupStore, actionSchema, printer, printerHealth } from "./store";
+import {
+  PickupStore,
+  actionSchema,
+  printer,
+  printerHealth,
+  printProvider,
+} from "./store";
 import { tabs } from "./google";
 import {
   grantCoordinator,
@@ -223,8 +229,11 @@ export async function pickupPost(request: NextRequest) {
         }
         checks.push({
           key: "printer",
-          label: "PrintNode printer",
-          ...(await printerHealth()),
+          label:
+            printProvider() === "bridge"
+              ? "Label printer (print bridge)"
+              : "PrintNode printer",
+          ...(await printerHealth(adminDb)),
         });
         const attendance = (
           await adminDb.doc("pickupSync/attendance").get()
