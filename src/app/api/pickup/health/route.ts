@@ -4,6 +4,17 @@ import { FirebaseConfigurationError } from "@/lib/firebase-admin-config";
 import { BUILD } from "@/lib/pickup/model";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// Which print service labels use, and whether PICKUP_PRINT_PROVIDER was understood.
+// Its value is never echoed: an unrecognized setting falls back to PrintNode.
+function printSetting() {
+  const raw = process.env.PICKUP_PRINT_PROVIDER;
+  const value = raw?.trim();
+  if (!value)
+    return { printProvider: "printnode", printProviderSetting: "unset" };
+  if (value === "bridge" || value === "printnode")
+    return { printProvider: value, printProviderSetting: "recognized" };
+  return { printProvider: "printnode", printProviderSetting: "unrecognized" };
+}
 export function GET() {
   try {
     getAdminServices();
@@ -13,6 +24,7 @@ export function GET() {
         firebaseConfigured: true,
         pickupEnabled: process.env.PICKUP_HOSTED_ENABLED === "true",
         configurationOnly: true,
+        ...printSetting(),
       },
       { headers: { "Cache-Control": "no-store" } },
     );
