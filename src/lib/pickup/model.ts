@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-export const BUILD = "hosted-2026-12-02.2";
+export const BUILD = "hosted-2026-12-08.1";
 export const key = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 export const clean = (value: unknown) =>
