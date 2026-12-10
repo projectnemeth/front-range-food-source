@@ -54,3 +54,68 @@ export function orderingOpen(
     now < Date.parse(batch.scheduledClose)
   );
 }
+// Distributions are on the first and third Saturdays of the month. Ordering for one
+// opens the Monday after the previous distribution and closes the Tuesday before it.
+export const ORDERING_OPENS_AT = "09:00";
+export const ORDERING_CLOSES_AT = "09:00";
+export function isDistributionDay(value: string): boolean {
+  if (!validDate(value)) return false;
+  const date = Temporal.PlainDate.from(value);
+  return (
+    date.dayOfWeek === 6 &&
+    (date.day <= 7 || (date.day >= 15 && date.day <= 21))
+  );
+}
+function nextDistributionAfter(date: Temporal.PlainDate): Temporal.PlainDate {
+  let d = date.add({ days: 1 });
+  while (!isDistributionDay(d.toString())) d = d.add({ days: 1 });
+  return d;
+}
+function previousDistributionBefore(
+  date: Temporal.PlainDate,
+): Temporal.PlainDate {
+  let d = date.subtract({ days: 1 });
+  while (!isDistributionDay(d.toString())) d = d.subtract({ days: 1 });
+  return d;
+}
+/** The usual ordering window for a pickup date, as Denver datetime-local strings. */
+export function orderingWindow(pickupDate: string): {
+  open: string;
+  close: string;
+} {
+  const pickup = Temporal.PlainDate.from(pickupDate);
+  const open = previousDistributionBefore(pickup).add({ days: 2 });
+  const close = pickup.subtract({ days: 4 });
+  return {
+    open: `${open.toString()}T${ORDERING_OPENS_AT}`,
+    close: `${close.toString()}T${ORDERING_CLOSES_AT}`,
+  };
+}
+/**
+ * The pickup a new batch is most likely for: the first distribution Saturday after
+ * every pickup already set up whose ordering window has not closed yet.
+ */
+export function suggestedPickup(
+  existing: (string | undefined)[] = [],
+  now = Date.now(),
+): { pickupDate: string; open: string; close: string } {
+  const today = Temporal.Instant.fromEpochMilliseconds(now)
+    .toZonedDateTimeISO(BUSINESS_ZONE)
+    .toPlainDate();
+  let after = today.subtract({ days: 1 });
+  for (const value of existing)
+    if (
+      value &&
+      validDate(value) &&
+      Temporal.PlainDate.compare(value, after) > 0
+    )
+      after = Temporal.PlainDate.from(value);
+  for (let i = 0; i < 24; i++) {
+    const pickup = nextDistributionAfter(after);
+    const window = orderingWindow(pickup.toString());
+    if (Date.parse(denverInstant(window.close)) > now)
+      return { pickupDate: pickup.toString(), ...window };
+    after = pickup;
+  }
+  throw new Error("No upcoming distribution found");
+}

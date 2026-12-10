@@ -567,6 +567,34 @@ test("physical confirmation is preserved when a delayed print-service response a
   assert.equal(sends, 1);
 });
 
+test("practice pickups never reach Google Sheets on import or export", async () => {
+  await adminDb.doc(`pickupEvents/${key("practice-2026-12-12")}`).set({
+    id: "practice-2026-12-12",
+    label: "PRACTICE Dec 12",
+    sourceSheetId: 999,
+    enabled: true,
+    practice: true,
+  });
+  await store.reg("sheet:source:999:P1").set({
+    ...registration,
+    id: "sheet:source:999:P1",
+    eventId: "practice-2026-12-12",
+    sourceSheetId: 999,
+    externalId: "P1",
+    ...normalize({ name: "Practice Family", phone: "No phone", householdSize: 3 }),
+  });
+  await store.action(
+    action({ id: "sheet:source:999:P1", token: "practice-checkin-01" }),
+    "device:1",
+  );
+  const imported = await store.importSource();
+  assert.equal(imported.imported, 2);
+  const result = await store.exportAttendance();
+  assert.equal(putRows.length, 3); // header + the two real households
+  assert.ok(!JSON.stringify(putRows).includes("Practice Family"));
+  assert.ok(!JSON.stringify(sourceGrid).includes("Practice Family"));
+  assert.equal(result.dated.warnings.length, 0);
+});
 test("first attendance export creates its dedicated tab before writing the report", async () => {
   attendanceExists = false;
   await store.exportAttendance();

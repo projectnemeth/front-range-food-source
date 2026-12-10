@@ -1,0 +1,133 @@
+/* Coordinator packing page. Tokens match the pickup station. */
+.screen {
+  --ink: #15313d;
+  --navy: #204b5e;
+  --leaf: #a3cb5b;
+  --leaf-tint: #eef5e2;
+  --mist: #f3f6f7;
+  --line: #d4dee3;
+  --muted: #566b76;
+  --alert: #a2321f;
+  --alert-tint: #fbeae6;
+  min-height: 100vh;
+  background: var(--mist);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+}
+.main {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 24px 18px 60px;
+}
+.card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px 20px;
+  margin-bottom: 16px;
+}
+.card h2 {
+  margin: 4px 0 8px;
+  font-size: 20px;
+}
+.card h3 {
+  margin: 14px 0 6px;
+  font-size: 16px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+.row input {
+  font: inherit;
+  padding: 6px 8px;
+}
+.muted {
+  color: var(--muted);
+}
+.error {
+  margin: 0 0 16px;
+  background: var(--alert-tint);
+  color: var(--alert);
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-weight: 600;
+}
+.ok {
+  margin: 0 0 16px;
+  background: var(--leaf-tint);
+  border: 1px solid var(--leaf);
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.button {
+  background: var(--navy);
+  color: #fff;
+  text-decoration: none;
+  font-weight: 700;
+  border-radius: 8px;
+  padding: 10px 16px;
+}
+.big {
+  font-size: 20px;
+}
+.list {
+  padding-left: 18px;
+}
+.list > li {
+  margin-bottom: 6px;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+}
+.table th,
+.table td {
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  padding: 6px 8px;
+}
+.num {
+  text-align: right !important;
+  font-weight: 700;
+}
+.totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 6px 24px;
+}
+.small {
+  font: inherit;
+  font-size: 14px;
+  padding: 4px 10px;
+  border: 1px solid var(--navy);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--navy);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mark {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 14px;
+}
+.mark input {
+  font: inherit;
+  padding: 3px 6px;
+  max-width: 150px;
+}
+.mark input[type="number"] {
+  width: 56px;
+}

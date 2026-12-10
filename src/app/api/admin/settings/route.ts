@@ -45,6 +45,7 @@ export async function GET(request: Request) {
         state.commitActivation();
         return {
           ...state.settings,
+          open: state.open,
           activeBatch: state.batch ?? null,
           pendingBatch: pending,
         };

@@ -21,7 +21,8 @@ export const messages = {
     duplicateFoodBankId: "This food bank ID is already registered.",
     checkError: "Unable to check existing orders. Retry before submitting.",
     settingsError: "Unable to load ordering availability.",
-    missingBatch: "Create a pickup batch before opening ordering.",
+    missingBatch:
+      "The current pickup has no pickup date, so ordering can't open. Create a pickup batch below for the next distribution.",
     scheduleExists: "A future pickup is already scheduled.",
     closeCurrentBatch: "Close the current pickup before creating another.",
     overlappingSchedule:
@@ -40,6 +41,14 @@ export const messages = {
     formula: "Formula",
     notes: "Notes",
     household: "Household",
+    accounts: "Registered accounts (tap to list)",
+    accountsTitle: "Registered accounts",
+    accountsHelp:
+      "Everyone with a login, including administrators and test accounts. This is not an order count.",
+    admin: "Administrator",
+    oldBatch: "old system, no pickup date",
+    indexError:
+      "The database is missing an index this list needs, so orders can't load. An administrator must deploy the app's database indexes (firebase deploy --only firestore:indexes). \"All orders\" still works meanwhile.",
     adults: "Adults",
     children: "Children",
     seniors: "Seniors",
@@ -68,6 +77,17 @@ export const messages = {
     createHelp:
       "Create a new batch for a new pickup. Reopening the current pickup preserves existing orders.",
     noBatch: "No pickup configured",
+    undatedBatch:
+      "The current pickup has no pickup date (it probably came from the old system). Ordering stays closed and the buttons below won't work until you create a pickup batch below.",
+    scheduleLine: "Ordering window",
+    noSchedule:
+      "This pickup has no schedule. \"Follow Schedule\" keeps ordering closed; use Open or Close.",
+    openNow: "Ordering is open now.",
+    closedNow: "Ordering is closed now.",
+    suggestion:
+      "Filled in for the next distribution: ordering opens the Monday after the previous distribution and closes the Tuesday before pickup. Change anything you need.",
+    notDistributionDay:
+      "This date isn't a first or third Saturday. That's fine for a holiday change; otherwise check the date.",
     saved: "Saved",
     loginFailed: "Unable to sign in. Check your email and password.",
     resetFailed: "Unable to send the reset email. Please retry.",
@@ -95,7 +115,8 @@ export const messages = {
     checkError:
       "No se pudieron comprobar los pedidos. Reintente antes de enviar.",
     settingsError: "No se pudo cargar la disponibilidad.",
-    missingBatch: "Cree una recogida antes de abrir pedidos.",
+    missingBatch:
+      "La recogida actual no tiene fecha, así que no se pueden abrir pedidos. Cree abajo una recogida para la próxima distribución.",
     scheduleExists: "Ya hay una recogida futura programada.",
     closeCurrentBatch: "Cierre la recogida actual antes de crear otra.",
     overlappingSchedule: "El horario coincide con la recogida actual.",
@@ -113,6 +134,14 @@ export const messages = {
     formula: "Fórmula",
     notes: "Notas",
     household: "Hogar",
+    accounts: "Cuentas registradas (toque para ver)",
+    accountsTitle: "Cuentas registradas",
+    accountsHelp:
+      "Todas las personas con usuario, incluidos administradores y cuentas de prueba. No es un conteo de pedidos.",
+    admin: "Administrador",
+    oldBatch: "sistema anterior, sin fecha de recogida",
+    indexError:
+      "A la base de datos le falta un índice que esta lista necesita, así que los pedidos no cargan. Un administrador debe publicar los índices de la base de datos (firebase deploy --only firestore:indexes). Mientras tanto, \"Todos los pedidos\" sí funciona.",
     adults: "Adultos",
     children: "Niños",
     seniors: "Mayores",
@@ -142,6 +171,17 @@ export const messages = {
     createHelp:
       "Cree un lote para una nueva recogida. Reabrir conserva los pedidos.",
     noBatch: "Sin recogida configurada",
+    undatedBatch:
+      "La recogida actual no tiene fecha (probablemente viene del sistema anterior). Los pedidos siguen cerrados y los botones de abajo no funcionarán hasta que cree una recogida abajo.",
+    scheduleLine: "Periodo de pedidos",
+    noSchedule:
+      "Esta recogida no tiene horario. \"Seguir Horario\" mantiene los pedidos cerrados; use Abrir o Cerrar.",
+    openNow: "Los pedidos están abiertos ahora.",
+    closedNow: "Los pedidos están cerrados ahora.",
+    suggestion:
+      "Completado para la próxima distribución: los pedidos abren el lunes después de la distribución anterior y cierran el martes antes de la recogida. Cambie lo que necesite.",
+    notDistributionDay:
+      "Esta fecha no es el primer ni el tercer sábado. Está bien si es por un día festivo; si no, revise la fecha.",
     saved: "Guardado",
     loginFailed: "No se pudo iniciar sesión. Revise sus credenciales.",
     resetFailed: "No se pudo enviar el correo. Reintente.",
@@ -167,7 +207,8 @@ export const messages = {
     duplicateFoodBankId: "Номер уже зарегистрирован.",
     checkError: "Не удалось проверить заявки. Повторите перед отправкой.",
     settingsError: "Не удалось загрузить расписание.",
-    missingBatch: "Создайте выдачу перед открытием заявок.",
+    missingBatch:
+      "У текущей выдачи нет даты, поэтому заявки открыть нельзя. Создайте ниже выдачу для следующей раздачи.",
     scheduleExists: "Будущая выдача уже запланирована.",
     closeCurrentBatch: "Сначала закройте текущую выдачу.",
     overlappingSchedule: "Расписание пересекается с текущей выдачей.",
@@ -184,6 +225,14 @@ export const messages = {
     formula: "Смесь",
     notes: "Примечания",
     household: "Семья",
+    accounts: "Зарегистрированные учётные записи (нажмите для списка)",
+    accountsTitle: "Зарегистрированные учётные записи",
+    accountsHelp:
+      "Все, у кого есть вход, включая администраторов и тестовые записи. Это не количество заявок.",
+    admin: "Администратор",
+    oldBatch: "старая система, без даты выдачи",
+    indexError:
+      "В базе данных нет индекса, нужного для этого списка, поэтому заявки не загружаются. Администратору нужно опубликовать индексы базы данных (firebase deploy --only firestore:indexes). Пока что «Все заявки» работают.",
     adults: "Взрослые",
     children: "Дети",
     seniors: "Пожилые",
@@ -212,6 +261,17 @@ export const messages = {
     createHelp:
       "Создайте партию для новой выдачи. Повторное открытие сохраняет заявки.",
     noBatch: "Выдача не настроена",
+    undatedBatch:
+      "У текущей выдачи нет даты (скорее всего, она из старой системы). Заявки закрыты, и кнопки ниже не сработают, пока вы не создадите выдачу ниже.",
+    scheduleLine: "Приём заявок",
+    noSchedule:
+      "У этой выдачи нет расписания. «По расписанию» оставляет заявки закрытыми; используйте «Открыть» или «Закрыть».",
+    openNow: "Заявки сейчас открыты.",
+    closedNow: "Заявки сейчас закрыты.",
+    suggestion:
+      "Заполнено для следующей раздачи: приём заявок открывается в понедельник после предыдущей раздачи и закрывается во вторник перед выдачей. Измените, если нужно.",
+    notDistributionDay:
+      "Эта дата не первая и не третья суббота. Это нормально при переносе из-за праздника; иначе проверьте дату.",
     saved: "Сохранено",
     loginFailed: "Не удалось войти. Проверьте почту и пароль.",
     resetFailed: "Не удалось отправить письмо. Повторите.",

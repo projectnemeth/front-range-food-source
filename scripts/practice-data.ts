@@ -1,0 +1,206 @@
+// Practice data in the LIVE database: fictional families, a practice pickup on a past
+// Saturday, and a check-in list, so the team can rehearse the real app end to end
+// (real logins, real packing screens, real labels) and then remove every trace.
+//
+//   npm run practice:status    what is there now
+//   npm run practice:load      add the practice families and pickup
+//   npm run practice:remove    delete everything practice (including any demo orders
+//                              the practice families placed in a real pickup)
+//
+// Needs the live Firebase key in .env.practice (git-ignored). The practice families'
+// password is generated on load and written to .practice-logins.txt (git-ignored):
+// this repository is public, so it is never written anywhere that is committed.
+//
+// Everything it writes is marked `practice: true` or uses a practice- id, and removal
+// only ever touches those. The practice check-in list never reaches Google Sheets
+// (see PickupEvent.practice).
+import { createHash, randomBytes } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import path from "node:path";
+import { Temporal } from "@js-temporal/polyfill";
+import type { Firestore, Query } from "firebase-admin/firestore";
+import { adminAuth, adminDb } from "../src/lib/firebase-admin";
+import { denverInstant } from "../src/lib/dates";
+import { reviewPickupTimestamp } from "../src/lib/fulfillment/pickup-window";
+import headers from "../src/lib/fulfillment/form-response-headers.json";
+import { key, normalize } from "../src/lib/pickup/model";
+import { reservationId, reservationValue } from "../src/lib/server/profiles";
+import { demoFamilies, formRows, orderFor, previousDistributions, rand } from "./demo-data";
+
+// A real distribution Saturday that has already passed, so the packing import accepts
+// form responses for it and it can never collide with a pickup still to come.
+const DATE = "2026-12-05";
+const BATCH_ID = `BATCH_practice_${DATE}`;
+const EVENT_ID = `practice-${DATE}`;
+const SHEET_ID = 900_001_205; // no real tab has this id
+const LABEL = "PRACTICE Dec 5";
+const ROOT = process.cwd();
+const LOGINS = path.join(ROOT, ".practice-logins.txt");
+const CSV = path.resolve(ROOT, "..", "Practice form responses - Dec 5 (fictional).csv");
+
+const families = demoFamilies({
+  uid: (n) => `practice-family-${n}`,
+  email: (n) => `practice-family${n}@example.test`,
+  foodBankId: (i) => `PRACTICE-${String(i + 1).padStart(2, "0")}`,
+});
+const UIDS = families.map((f) => f.uid);
+const ordered = families.filter((_, j) => j % 3 !== 2); // 16 of 24
+
+const project = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+// The live key, or (for rehearsing this script) the local emulators with a demo- project.
+const emulated = !!process.env.FIRESTORE_EMULATOR_HOST;
+if (!project || (emulated ? !project.startsWith("demo-") : !process.env.FIREBASE_SERVICE_ACCOUNT_KEY)) {
+  console.error("Run this through npm run practice:<status|load|remove>, with the live key in .env.practice.");
+  process.exit(1);
+}
+
+async function deleteAll(query: Query) {
+  let n = 0;
+  for (;;) {
+    const snap = await query.limit(400).get();
+    if (snap.empty) return n;
+    const batch = adminDb.batch();
+    snap.docs.forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+    n += snap.size;
+  }
+}
+const chunks = <T,>(list: T[], size = 30) =>
+  Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
+
+async function status(db: Firestore = adminDb) {
+  const count = async (q: Query) => (await q.count().get()).data().count;
+  let orders = 0;
+  for (const c of chunks(UIDS)) orders += await count(db.collection("orders").where("userId", "in", c));
+  const users = (await db.getAll(...UIDS.map((u) => db.doc(`users/${u}`)))).filter((d) => d.exists).length;
+  return {
+    families: users,
+    orders,
+    practicePickup: (await db.doc(`batches/${BATCH_ID}`).get()).exists,
+    packingOrders: await count(db.collection("packingOrders").where("pickupDate", "==", DATE)),
+    checkInList: await count(db.collection("pickupRegistrations").where("eventId", "==", EVENT_ID)),
+    labels: await count(db.collection("pickupJobs").where("eventId", "==", EVENT_ID)),
+  };
+}
+
+function csvCell(v: string) {
+  return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+}
+
+async function load() {
+  const before = await status();
+  if (before.families || before.practicePickup || before.checkInList || before.packingOrders) {
+    console.error("Practice data is already there:", before, "\nRun npm run practice:remove first.");
+    process.exit(1);
+  }
+  const password = `Practice-${randomBytes(6).toString("base64url")}`;
+  writeFileSync(
+    LOGINS,
+    [
+      "Practice family logins for the live site (fictional families; git-ignored, do not commit).",
+      `Password for all of them: ${password}`,
+      "",
+      ...families.map((f) => `${f.email}  ${f.name}${ordered.includes(f) ? "  (has a Dec 5 practice order)" : ""}`),
+      "",
+    ].join("\n"),
+    { mode: 0o600 },
+  );
+
+  for (const [i, f] of families.entries()) {
+    await adminAuth.createUser({ uid: f.uid, email: f.email, password, emailVerified: true, displayName: f.name });
+    await adminDb.doc(`users/${f.uid}`).create({
+      uid: f.uid, email: f.email, firstName: f.first, lastName: f.last, displayName: f.name, role: "USER",
+      phone: f.phone, address: f.address, county: f.county, foodBankId: f.foodBankId, familySize: f.familySize,
+      createdAt: new Date(Date.now() - (40 + i * 9) * 86400000).toISOString(), practice: true,
+    });
+    // create(), never set(): a practice value must not take over a real family's.
+    for (const kind of ["phone", "address", "foodBankId"] as const)
+      await adminDb
+        .doc(`profileReservations/${reservationId(kind, reservationValue(kind, f[kind]))}`)
+        .create({ uid: f.uid, practice: true });
+  }
+
+  // The practice pickup: ordering closed, 16 orders in, not the app's current pickup.
+  const [prev] = previousDistributions(DATE, 1);
+  const open = denverInstant(`${Temporal.PlainDate.from(prev).add({ days: 2 })}T09:00`);
+  const close = denverInstant(`${Temporal.PlainDate.from(DATE).subtract({ days: 4 })}T09:00`);
+  await adminDb.doc(`batches/${BATCH_ID}`).create({
+    id: BATCH_ID, name: `PRACTICE pickup ${DATE}`, pickupDate: DATE, scheduledOpen: open, scheduledClose: close,
+    status: "CLOSED", createdAt: new Date(Date.parse(open) - 86400000).toISOString(), practice: true,
+  });
+  const span = Date.parse(close) - Date.parse(open);
+  for (const f of ordered) {
+    const createdAt = new Date(Date.parse(open) + Math.floor(rand() * span)).toISOString();
+    const ref = adminDb.collection("orders").doc();
+    await ref.create({ ...orderFor(f, BATCH_ID, DATE, createdAt, false), practice: true });
+    await adminDb.doc(`orderReservations/${BATCH_ID}/users/${f.uid}`).create({ orderId: ref.id, practice: true });
+  }
+
+  // The same 16 families as Google Form responses, for the packing import.
+  const rows = formRows(ordered, (i) => `11/${24 + (i % 6)}/2026 ${9 + (i % 9)}:${String((i * 7) % 60).padStart(2, "0")}:00`);
+  for (const r of rows)
+    if (reviewPickupTimestamp(r.cells[0]).pickupDate !== DATE)
+      throw new Error(`Practice timestamp ${r.cells[0]} does not belong to ${DATE}.`);
+  writeFileSync(CSV, [headers, ...rows.map((r) => r.cells)].map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n");
+
+  // The Saturday check-in list: all 24 (8 never ordered, as happens).
+  await adminDb.doc(`pickupEvents/${key(EVENT_ID)}`).create({
+    id: EVENT_ID, label: LABEL, sourceSheetId: SHEET_ID, sourceTitle: LABEL, pickupDate: DATE, enabled: true, practice: true,
+  });
+  for (const [i, f] of families.entries()) {
+    const regId = `sheet:practice:${SHEET_ID}:${f.foodBankId}`;
+    await adminDb.doc(`pickupRegistrations/${key(regId)}`).create({
+      id: regId, eventId: EVENT_ID, sourceKind: "sheets", sourceSheetId: SHEET_ID, externalId: f.foodBankId,
+      sourceRow: i + 2, revision: 1, practice: true,
+      fingerprint: createHash("sha256").update(regId).digest("hex"),
+      ...normalize({ name: f.name, phone: f.phone.replace(/(\d{3})(\d{3})(\d{4})/, "($1) $2-$3"), householdSize: f.familySize.total }),
+    });
+  }
+  console.log("Loaded:", await status());
+  console.log(`Logins: ${path.relative(ROOT, LOGINS)}\nForm responses for the packing import: ${CSV}`);
+}
+
+async function remove() {
+  // Demo orders the practice families placed anywhere, and their one-order-per-pickup locks.
+  let orders = 0;
+  for (const c of chunks(UIDS)) {
+    const snap = await adminDb.collection("orders").where("userId", "in", c).get();
+    for (const d of snap.docs) {
+      const { batchId, userId } = d.data();
+      await adminDb.doc(`orderReservations/${batchId}/users/${userId}`).delete();
+      await d.ref.delete();
+      orders++;
+    }
+  }
+  orders += await deleteAll(adminDb.collection("orders").where("batchId", "==", BATCH_ID));
+  await deleteAll(adminDb.collection(`orderReservations/${BATCH_ID}/users`));
+  await adminDb.doc(`batches/${BATCH_ID}`).delete();
+
+  let reservations = 0;
+  for (const c of chunks(UIDS)) reservations += await deleteAll(adminDb.collection("profileReservations").where("uid", "in", c));
+  for (const u of UIDS) await adminDb.doc(`users/${u}`).delete();
+  const auth = await adminAuth.deleteUsers(UIDS);
+
+  const packing = await deleteAll(adminDb.collection("packingOrders").where("pickupDate", "==", DATE));
+  await adminDb.doc(`packingDays/${DATE}`).delete();
+
+  // Check-in: registrations (walk-ups too), label jobs and their request tokens.
+  const regIds = (await adminDb.collection("pickupRegistrations").where("eventId", "==", EVENT_ID).get()).docs.map((d) => d.data().id as string);
+  for (const c of chunks(regIds)) await deleteAll(adminDb.collection("pickupRequests").where("registrationId", "in", c));
+  const labels = await deleteAll(adminDb.collection("pickupJobs").where("eventId", "==", EVENT_ID));
+  const registrations = await deleteAll(adminDb.collection("pickupRegistrations").where("eventId", "==", EVENT_ID));
+  await adminDb.doc(`pickupEvents/${key(EVENT_ID)}`).delete();
+
+  console.log("Removed:", {
+    families: UIDS.length - auth.failureCount, orders, reservations, packing, registrations, labels,
+  });
+  console.log("Left:", await status());
+}
+
+const command = process.argv[2];
+(command === "load" ? load() : command === "remove" ? remove() : status().then((s) => console.log(`Practice data in ${project}:`, s)))
+  .catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  })
+  .finally(() => adminDb.terminate());

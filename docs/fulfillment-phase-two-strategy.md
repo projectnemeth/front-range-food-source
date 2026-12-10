@@ -1,5 +1,15 @@
 # Phase Two packing: strategy, design and plan
 
+> **December 8, 2026: revised after the [process walkthrough](fulfillment-phase-two-walkthrough.md).** What still holds: **digital dry prepacking** (Pilot 2), where Thursday/Friday shoppers pack non-perishables from a tablet or phone instead of printed pages. What changed:
+>
+> - **No stock counting or stock-based allocation.** Shoppers judge quantities by eye. The app shows **totals of what families asked for** to help them ration.
+> - **Saturday stays on paper.** Produce/bread and meat are packed after arrival from a **much better printed form** (meat goes into the freezer on paper). The arrival label and the Saturday flow don't change. The connected perishables queue and runner screens (Pilots 3 and M7) are on hold. A meat-station ticket is a possible future version.
+> - **A no-show list in the app**, built from check-in attendance.
+>
+> - **No table letters on any paper or label** (sections below that mention a staging table on a label are superseded).
+>
+> Section 9 is answered in the walkthrough notes. Where the sections below conflict with this note, this note wins.
+
 December 2, 2026. Planning only: no code changes. This document resets the Phase Two plan around the pickup app as it exists now. It builds on, and where noted replaces parts of, the [workflow specification](fulfillment-workflow-spec.md), the [implementation plan](fulfillment-implementation-plan.md) and the [status report](fulfillment-implementation-status.md).
 
 ## In one paragraph

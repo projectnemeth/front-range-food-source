@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { itemKeys, freshKeys } from "../../src/lib/catalog";
 import { adminAuth, adminDb } from "../../src/lib/firebase-admin";
+import { denverInstant, suggestedPickup } from "../../src/lib/dates";
 const profile = {
   firstName: "Browser",
   lastName: "Family",
@@ -276,4 +277,80 @@ test("a profile failure that is not a revoked session keeps the person signed in
   await expect(
     page.getByRole("link", { name: "Login", exact: true }),
   ).toHaveCount(0);
+});
+test("an undated legacy pickup is explained, and creating the suggested pickup opens ordering", async ({
+  page,
+}) => {
+  // A batch from the old system: no pickup date, so the server refuses to toggle it.
+  await adminDb.doc("batches/legacy").set({
+    id: "legacy",
+    name: "Old system pickup",
+    status: "OPEN",
+    createdAt: "2026-01-01T00:00:00.000Z",
+  });
+  await adminDb
+    .doc("settings/global")
+    .set({ currentBatchId: "legacy", isFormOpen: null, pendingBatchId: null });
+  await login(page, "admin@example.test");
+  await page.goto("/admin/settings");
+  await expect(page.getByText("has no pickup date")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Return to Schedule" }),
+  ).toBeDisabled();
+  const next = suggestedPickup();
+  await expect(page.locator("input[type=date]")).toHaveValue(next.pickupDate);
+  await expect(page.locator("input[type=datetime-local]").first()).toHaveValue(
+    next.open,
+  );
+  await page.screenshot({
+    path: "test-results/settings-undated.png",
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: "Create pickup batch" }).click();
+  await expect(page.getByText("has no pickup date")).toBeHidden();
+  const opened = Date.parse(denverInstant(next.open)) <= Date.now();
+  await expect(
+    opened
+      ? page.getByText("Ordering is open now.")
+      : page.getByText("Scheduled pickup:"),
+  ).toBeVisible();
+  if (opened)
+    await expect(
+      page.getByRole("button", { name: "Return to Schedule" }),
+    ).toBeEnabled();
+
+  // Help tour from the footer walks through this page and can switch topics.
+  await page.getByRole("button", { name: "Help me" }).click();
+  const tour = page.getByRole("dialog");
+  await expect(tour).toContainText("Ordering settings");
+  await tour.getByRole("button", { name: "Next" }).click();
+  await tour.getByRole("button", { name: "Next" }).click();
+  await expect(tour).toContainText("Set up the next pickup");
+  await expect(page.locator(".tour-spotlight")).toBeVisible();
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: "test-results/tour-settings.png" });
+  await page.keyboard.press("Escape");
+  await expect(tour).toBeHidden();
+  await page.getByRole("button", { name: "Help me" }).click();
+  await tour.getByRole("button", { name: "See and print orders" }).click();
+  await expect(page).toHaveURL("/admin");
+  // The old batch is labelled as such in the dashboard's list.
+  await expect(
+    page.locator("option", {
+      hasText: "Old system pickup · old system, no pickup date",
+    }),
+  ).toHaveCount(1);
+  await expect(tour).toContainText("Admin dashboard");
+  await tour.getByRole("button", { name: "Next" }).click();
+  await expect(page.locator(".tour-spotlight")).toBeVisible();
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: "test-results/tour-dashboard.png" });
+  await page.keyboard.press("Escape");
+  // The accounts count opens the list of who is registered.
+  await page.getByRole("button", { name: /Registered accounts/ }).click();
+  await expect(
+    page.getByRole("cell", { name: "admin@example.test" }),
+  ).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Administrator" })).toBeVisible();
+  await page.screenshot({ path: "test-results/accounts.png", fullPage: true });
 });

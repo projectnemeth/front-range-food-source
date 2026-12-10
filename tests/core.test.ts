@@ -161,3 +161,36 @@ test("household totals fall back to the three counts for legacy profiles", async
   assert.equal(householdTotal({ adults: 4, children: 3, seniors: 1 }), 8);
   assert.equal(householdTotal(undefined), 0);
 });
+test("distributions are first and third Saturdays with the Monday-to-Tuesday ordering window", async () => {
+  const { isDistributionDay, orderingWindow, suggestedPickup } =
+    await import("../src/lib/dates");
+  assert.equal(isDistributionDay("2026-12-05"), true);
+  assert.equal(isDistributionDay("2026-12-19"), true);
+  assert.equal(isDistributionDay("2026-12-12"), false);
+  assert.equal(isDistributionDay("2026-12-20"), false);
+  assert.equal(isDistributionDay("2026-08-01"), true);
+  assert.equal(isDistributionDay("2026-08-22"), false);
+  assert.deepEqual(orderingWindow("2026-12-19"), {
+    open: "2026-12-07T09:00",
+    close: "2026-12-15T09:00",
+  });
+  // Across a month boundary: Dec 19 → Jan 2.
+  assert.deepEqual(orderingWindow("2027-01-02"), {
+    open: "2026-12-21T09:00",
+    close: "2026-12-29T09:00",
+  });
+  const midWindow = Date.parse("2026-12-10T18:00:00Z");
+  assert.equal(suggestedPickup([], midWindow).pickupDate, "2026-12-19");
+  // A pickup already set up for Dec 19 (or an undated legacy one) moves the suggestion on.
+  assert.equal(
+    suggestedPickup(["2026-12-19"], midWindow).pickupDate,
+    "2027-01-02",
+  );
+  assert.equal(
+    suggestedPickup([undefined, ""], midWindow).pickupDate,
+    "2026-12-19",
+  );
+  // Once the Tuesday close has passed, suggest the next distribution.
+  const afterClose = Date.parse("2026-12-15T17:00:00Z");
+  assert.equal(suggestedPickup([], afterClose).pickupDate, "2027-01-02");
+});

@@ -1,6 +1,6 @@
 # Replacing PrintNode with our own print bridge
 
-Status: steps 1–3 built and tested 2026-12-07; not yet deployed or installed. PrintNode is still the default.
+Status: live since 2026-12-08. Production runs with `PICKUP_PRINT_PROVIDER=bridge` (release `hosted-2026-12-08.1`), and the bridge runs on the packing Mac as the launchd agent `org.frfs.print-bridge` (log: `~/Library/Logs/frfs-print-bridge.log`). `/api/pickup/health` reports the active print service. PrintNode remains available as a fallback setting.
 
 ## Turning it on
 

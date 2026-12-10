@@ -17,6 +17,11 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
+        {process.env.NEXT_PUBLIC_SANDBOX === "true" && (
+          <div className="sandbox-banner no-print" role="note">
+            SANDBOX: fictional families for practice. Nothing here is real.
+          </div>
+        )}
         <LanguageProvider>
           <ApplicationAuth>
             <AppChrome>{children}</AppChrome>

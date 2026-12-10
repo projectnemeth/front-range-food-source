@@ -78,6 +78,8 @@ export interface PickupEvent {
   pickupDate?: string;
   sourceTitle?: string;
   enabled: boolean;
+  /** Practice data loaded by scripts/practice-data.ts: never read from or written to Google Sheets. */
+  practice?: boolean;
   retiredAt?: string;
   retiredBy?: string;
 }

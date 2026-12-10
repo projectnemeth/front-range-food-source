@@ -20,13 +20,29 @@ import {
 import { getCurrentBatchId } from "@/lib/batchUtils";
 import { loadOrders, type Cursor } from "@/lib/admin-orders";
 import type { Order } from "@/lib/schemas";
-import { formatPickupDate } from "@/lib/dates";
+import { formatPickupDate, validDate } from "@/lib/dates";
 import PrintLayout from "./PrintLayout";
 import FulfillmentDetails from "@/components/FulfillmentDetails";
 interface Batch {
   id: string;
   name: string;
+  pickupDate?: string;
 }
+interface Account {
+  uid: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: string;
+  created: string;
+}
+// createdAt is an ISO string on current profiles and a Timestamp on legacy ones.
+const createdOf = (v: unknown) =>
+  typeof v === "string"
+    ? v.slice(0, 10)
+    : v instanceof Timestamp
+      ? v.toDate().toISOString().slice(0, 10)
+      : "";
 export default function AdminDashboard() {
   const { user, profile, loading, profileError, refreshProfile } = useAuth();
   const { t, language } = useLanguage();
@@ -36,6 +52,10 @@ export default function AdminDashboard() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState(false);
+  // A missing composite index fails only the per-batch query, with its own fix.
+  const [indexMissing, setIndexMissing] = useState(false);
+  const [accounts, setAccounts] = useState<Account[] | null>(null);
+  const [showAccounts, setShowAccounts] = useState(false);
   const [retry, setRetry] = useState(0);
   const [more, setMore] = useState(false);
   const [cursor, setCursor] = useState<Cursor>();
@@ -116,8 +136,14 @@ export default function AdminDashboard() {
         setOrders(result.orders);
         setCursor(result.cursor);
         setMore(result.more);
-      } catch {
-        if (!cancelled) setError(true);
+        setIndexMissing(false);
+      } catch (e) {
+        console.error("Loading orders failed", e);
+        if (cancelled) return;
+        setError(true);
+        setIndexMissing(
+          (e as { code?: string }).code === "failed-precondition",
+        );
       } finally {
         if (!cancelled) setBusy(false);
       }
@@ -186,6 +212,39 @@ export default function AdminDashboard() {
       setUpdating(null);
     }
   };
+  const toggleAccounts = async () => {
+    setShowAccounts((v) => !v);
+    if (accounts) return;
+    try {
+      const snap = await getDocs(query(collection(db, "users"), limit(200)));
+      setAccounts(
+        snap.docs
+          .map((d) => {
+            const u = d.data();
+            return {
+              uid: d.id,
+              name:
+                [u.firstName, u.lastName].filter(Boolean).join(" ") ||
+                u.displayName ||
+                "—",
+              email: u.email ?? "",
+              phone: u.phone ?? "",
+              role: u.role ?? "",
+              created: createdOf(u.createdAt),
+            };
+          })
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      );
+    } catch (e) {
+      console.error("Loading accounts failed", e);
+      setShowAccounts(false);
+      setError(true);
+    }
+  };
+  const batchLabel = (b: Batch) =>
+    b.pickupDate && validDate(b.pickupDate)
+      ? b.name
+      : `${b.name} · ${t("fix.oldBatch")}`;
   const print = useCallback(
     (list: Order[]) => {
       if (!list.length || error || busy) return;
@@ -222,15 +281,24 @@ export default function AdminDashboard() {
       <div className="no-print admin-head">
         <div className="flex justify-between items-center gap-md flex-wrap mb-lg">
           <h1 className="page-title">{t("admin.dashboard")}</h1>
-          <Link href="/admin/settings" className="btn btn-secondary">
+          <Link
+            href="/admin/settings"
+            className="btn btn-secondary"
+            data-tour="dashboard-settings"
+          >
             {t("admin.settings")}
           </Link>
         </div>
-        <div className="stat-row mb-lg">
-          <div className="stat">
+        <div className="stat-row mb-lg" data-tour="dashboard-stats">
+          <button
+            type="button"
+            className="stat stat-button"
+            aria-expanded={showAccounts}
+            onClick={() => void toggleAccounts()}
+          >
             <b>{families ?? "—"}</b>
-            <span>{t("fix.household")}</span>
-          </div>
+            <span>{t("fix.accounts")}</span>
+          </button>
           <div className="stat">
             <b>{recent ?? "—"}</b>
             <span>{t("admin.newFamilies")}</span>
@@ -241,12 +309,55 @@ export default function AdminDashboard() {
               {t("fix.scope")}:{" "}
               {batchId === "*"
                 ? t("fix.all")
-                : (batches.find((b) => b.id === batchId)?.name ?? "—")}
+                : (() => {
+                    const b = batches.find((b) => b.id === batchId);
+                    return b ? batchLabel(b) : "—";
+                  })()}
             </span>
           </div>
         </div>
+        {showAccounts && (
+          <section className="card mb-lg">
+            <h2 className="section-title">{t("fix.accountsTitle")}</h2>
+            <p className="text-muted text-sm mb-md">{t("fix.accountsHelp")}</p>
+            {!accounts ? (
+              <p className="text-muted">{t("common.loading")}</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="admin-orders-table">
+                  <thead>
+                    <tr>
+                      <th>{t("fix.household")}</th>
+                      <th>{t("common.email")}</th>
+                      <th>{t("register.phone")}</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {accounts.map((a) => (
+                      <tr key={a.uid}>
+                        <td>{a.name}</td>
+                        <td>{a.email}</td>
+                        <td>{a.phone || "—"}</td>
+                        <td>
+                          {a.role === "ADMIN" ? t("fix.admin") : ""}
+                          {a.created && (
+                            <span className="text-muted text-sm">
+                              {" "}
+                              {formatPickupDate(a.created, language)}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
         <div className="admin-toolbar mb-md">
-          <label className="label admin-batch">
+          <label className="label admin-batch" data-tour="dashboard-batch">
             {t("admin.selectBatch")}
             <select
               className="input"
@@ -257,32 +368,36 @@ export default function AdminDashboard() {
               <option value="*">{t("fix.all")}</option>
               {batches.map((b) => (
                 <option value={b.id} key={b.id}>
-                  {b.name}
+                  {batchLabel(b)}
                 </option>
               ))}
             </select>
           </label>
-          <button
-            className="btn btn-primary"
-            disabled={busy || error || !orders.length}
-            onClick={() => print(orders)}
-          >
-            {t("fix.print")}
-          </button>
-          <button
-            className="btn btn-secondary"
-            disabled={busy || error || !selected.size}
-            onClick={() => print(orders.filter((o) => selected.has(o.id)))}
-          >
-            {t("fix.printSelected")} ({selected.size})
-          </button>
+          <div className="flex gap-sm flex-wrap" data-tour="dashboard-print">
+            <button
+              className="btn btn-primary"
+              disabled={busy || error || !orders.length}
+              onClick={() => print(orders)}
+            >
+              {t("fix.print")}
+            </button>
+            <button
+              className="btn btn-secondary"
+              disabled={busy || error || !selected.size}
+              onClick={() => print(orders.filter((o) => selected.has(o.id)))}
+            >
+              {t("fix.printSelected")} ({selected.size})
+            </button>
+          </div>
         </div>
         {error && (
           <div
             className="notice notice-error flex items-center justify-between gap-md mb-md"
             role="alert"
           >
-            <span>{t("fix.adminError")}</span>
+            <span>
+              {indexMissing ? t("fix.indexError") : t("fix.adminError")}
+            </span>
             <button
               className="btn btn-secondary"
               onClick={() => setRetry((n) => n + 1)}
@@ -295,7 +410,7 @@ export default function AdminDashboard() {
         {!busy && !error && !orders.length && (
           <p className="notice mb-md">{t("admin.noOrdersFound")}</p>
         )}
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto" data-tour="dashboard-orders">
           <table className="admin-orders-table">
             <thead>
               <tr>

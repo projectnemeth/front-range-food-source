@@ -811,44 +811,46 @@ export class PickupStore {
   async preview() {
     const available = await tabs();
     return Promise.all(
-      (await this.events()).map(async (event) => {
-        const tab = available.find((t) => t.sheetId === event.sourceSheetId);
-        if (!tab) throw new PickupError(409, "Source pickup tab is missing.");
-        if (tab.rows > 2500 || tab.columns > 100)
-          throw new PickupError(
-            409,
-            "Pilot source limit: 2,500 grid rows and 100 columns per tab.",
-          );
-        const endColumn =
-          tab.columns <= 26
-            ? String.fromCharCode(64 + tab.columns)
-            : String.fromCharCode(64 + Math.floor((tab.columns - 1) / 26)) +
-              String.fromCharCode(65 + ((tab.columns - 1) % 26));
-        const header = (await values(tab.title, `A1:${endColumn}1`))[0] || [];
-        const rows =
-          tab.rows > 1
-            ? await values(
-                tab.title,
-                `A2:${endColumn}${Math.min(2500, tab.rows)}`,
-              )
-            : [];
-        const parsed = parseSheet(header, rows);
-        return {
-          event,
-          parsed,
-          eventId: event.id,
-          eventLabel: event.label,
-          tabTitle: tab.title,
-          sourceRows: parsed.sourceRows,
-          lastListRow: parsed.lastListRow,
-          ignoredAfterList: parsed.ignoredAfterList,
-          assumedDateColumn: parsed.assumedDateColumn,
-          households: parsed.groups.size,
-          duplicateGroups: [...parsed.groups.values()].filter(
-            (g) => g.length > 1,
-          ).length,
-        };
-      }),
+      (await this.events())
+        .filter((event) => !event.practice)
+        .map(async (event) => {
+          const tab = available.find((t) => t.sheetId === event.sourceSheetId);
+          if (!tab) throw new PickupError(409, "Source pickup tab is missing.");
+          if (tab.rows > 2500 || tab.columns > 100)
+            throw new PickupError(
+              409,
+              "Pilot source limit: 2,500 grid rows and 100 columns per tab.",
+            );
+          const endColumn =
+            tab.columns <= 26
+              ? String.fromCharCode(64 + tab.columns)
+              : String.fromCharCode(64 + Math.floor((tab.columns - 1) / 26)) +
+                String.fromCharCode(65 + ((tab.columns - 1) % 26));
+          const header = (await values(tab.title, `A1:${endColumn}1`))[0] || [];
+          const rows =
+            tab.rows > 1
+              ? await values(
+                  tab.title,
+                  `A2:${endColumn}${Math.min(2500, tab.rows)}`,
+                )
+              : [];
+          const parsed = parseSheet(header, rows);
+          return {
+            event,
+            parsed,
+            eventId: event.id,
+            eventLabel: event.label,
+            tabTitle: tab.title,
+            sourceRows: parsed.sourceRows,
+            lastListRow: parsed.lastListRow,
+            ignoredAfterList: parsed.ignoredAfterList,
+            assumedDateColumn: parsed.assumedDateColumn,
+            households: parsed.groups.size,
+            duplicateGroups: [...parsed.groups.values()].filter(
+              (g) => g.length > 1,
+            ).length,
+          };
+        }),
     );
   }
   async importSource() {
@@ -1047,16 +1049,29 @@ export class PickupStore {
       // Capture generation BEFORE the snapshot: any later arrival must leave dirty set.
       const syncRef = this.db.doc("pickupSync/attendance"),
         generation = (await syncRef.get()).data()?.generation || 0;
-      const [all, eventDocs] = await Promise.all([
+      const [everything, eventDocs] = await Promise.all([
         this.db.collection("pickupRegistrations").limit(10001).get(),
         this.db.collection("pickupEvents").get(),
       ]);
+      // Practice check-ins stay in the app and never reach the real workbook.
+      const practice = new Set(
+        eventDocs.docs
+          .map((d) => d.data() as PickupEvent)
+          .filter((e) => e.practice)
+          .map((e) => e.id),
+      );
+      const all = {
+        size: everything.size,
+        docs: everything.docs.filter(
+          (d) => !practice.has((d.data() as Registration).eventId),
+        ),
+      };
       if (all.size > 10000)
         throw new PickupError(
           409,
           "Archive before exporting over 10,000 records.",
         );
-      if (!all.size)
+      if (!all.docs.length)
         throw new PickupError(
           409,
           "Import registrations before exporting attendance.",
@@ -1116,7 +1131,9 @@ export class PickupStore {
           );
         rows.set(String(row[0]), row);
       }
-      const events = eventDocs.docs.map((d) => d.data() as PickupEvent),
+      const events = eventDocs.docs
+          .map((d) => d.data() as PickupEvent)
+          .filter((e) => !e.practice),
         stamp = now();
       for (const doc of all.docs) {
         const r = doc.data() as Registration;

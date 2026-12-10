@@ -21,6 +21,7 @@
 /build
 
 # misc
+/.sandbox-data/
 .DS_Store
 *.pem
 
@@ -46,3 +47,4 @@ next-env.d.ts
 /test-results/
 /playwright-report/
 *-debug.log
+/.practice-logins.txt

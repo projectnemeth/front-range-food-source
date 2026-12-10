@@ -14,6 +14,21 @@ export function hostedHtml(coordinator: boolean) {
   );
   return html
     .replace('data-coordinator="false"', `data-coordinator="${coordinator}"`)
+    // Digital packing has its own switch; its Manage card stays hidden until then.
+    .replace(
+      'id="packingCard" aria-labelledby="packingTitle" hidden',
+      process.env.PACKING_ENABLED === "true"
+        ? 'id="packingCard" aria-labelledby="packingTitle"'
+        : 'id="packingCard" aria-labelledby="packingTitle" hidden',
+    )
     .replace(/const clientBuild = "[^"]+";/, `const clientBuild = "${BUILD}";`)
+    // The local sandbox marks every screen, so practice is never mistaken for a real day.
+    .replace(
+      /<body([^>]*)>/,
+      (tag) =>
+        process.env.NEXT_PUBLIC_SANDBOX === "true"
+          ? `${tag}<div style="background:#b25c12;color:#fff;text-align:center;font:600 14px system-ui;padding:6px">SANDBOX: fictional families for practice. Nothing here is real.</div>`
+          : tag,
+    )
     .replace("<script>", () => "<script>" + outbox + "</script><script>");
 }

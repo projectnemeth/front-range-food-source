@@ -31,8 +31,16 @@ export function enabled() {
     throw new PickupError(404, "Hosted pickup is not enabled.");
 }
 export function sameOrigin(request: Request) {
-  const origin = request.headers.get("origin");
-  if (origin !== new URL(request.url).origin)
+  const origin = request.headers.get("origin"),
+    url = new URL(request.url);
+  // A dev server listening on every address (the local sandbox, opened from iPads)
+  // reports its URL as 0.0.0.0, so there the page's own Host header stands in for it.
+  // Production compares against the request URL only, as before.
+  const local =
+    process.env.NODE_ENV !== "production" &&
+    url.hostname === "0.0.0.0" &&
+    origin === `${url.protocol}//${request.headers.get("host")}`;
+  if (origin !== url.origin && !local)
     throw new PickupError(
       403,
       "Open the app on its own website before submitting changes.",

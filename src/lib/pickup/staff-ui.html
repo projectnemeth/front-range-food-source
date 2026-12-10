@@ -219,6 +219,19 @@
       .actions button {
         flex: 1;
       }
+      a.linkButton {
+        flex: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 50px;
+        padding: 13px 18px;
+        border-radius: 10px;
+        background: #204b5e;
+        color: white;
+        font-weight: 650;
+        text-decoration: none;
+      }
       .notice {
         padding: 14px 17px;
         border-radius: 10px;
@@ -1229,6 +1242,16 @@
               Only administrators can add or remove coordinators. Ask an
               administrator if someone else needs access.
             </p>
+          </section>
+          <section class="card" id="packingCard" aria-labelledby="packingTitle" hidden>
+            <h2 id="packingTitle">Saturday sheets &amp; packing</h2>
+            <p class="lede">
+              Import the week&rsquo;s orders, print the Saturday sheets, and follow
+              Thursday/Friday packing.
+            </p>
+            <div class="actions">
+              <a class="linkButton" href="/packing/manage" target="_blank" rel="noopener">Open sheets &amp; packing</a>
+            </div>
           </section>
           <section class="card" aria-labelledby="attendanceTitle">
             <h2 id="attendanceTitle">Attendance in Google Sheets</h2>

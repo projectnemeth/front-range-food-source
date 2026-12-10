@@ -24,10 +24,13 @@ if (
     __foodEmulatorsConnected?: boolean;
   };
   if (!marker.__foodEmulatorsConnected) {
-    connectAuthEmulator(auth, "http://127.0.0.1:9099", {
+    // The emulators run on the same machine as the dev server, so an iPad on the
+    // sandbox's Wi-Fi reaches them at the address it loaded the page from.
+    const host = window.location.hostname || "127.0.0.1";
+    connectAuthEmulator(auth, `http://${host}:9099`, {
       disableWarnings: true,
     });
-    connectFirestoreEmulator(db, "127.0.0.1", 8080);
+    connectFirestoreEmulator(db, host, 8080);
     marker.__foodEmulatorsConnected = true;
   }
 }
