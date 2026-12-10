@@ -7,7 +7,7 @@
 //   npm run practice:remove    delete everything practice (including any demo orders
 //                              the practice families placed in a real pickup)
 //
-// Needs the live Firebase key in .env.practice (git-ignored). The practice families'
+// Needs the live Firebase key: .env.practice (git-ignored) names it, see docs/practice-data.md. The practice families'
 // password is generated on load and written to .practice-logins.txt (git-ignored):
 // this repository is public, so it is never written anywhere that is committed.
 //
@@ -49,8 +49,8 @@ const ordered = families.filter((_, j) => j % 3 !== 2); // 16 of 24
 const project = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
 // The live key, or (for rehearsing this script) the local emulators with a demo- project.
 const emulated = !!process.env.FIRESTORE_EMULATOR_HOST;
-if (!project || (emulated ? !project.startsWith("demo-") : !process.env.FIREBASE_SERVICE_ACCOUNT_KEY)) {
-  console.error("Run this through npm run practice:<status|load|remove>, with the live key in .env.practice.");
+if (!project || (emulated ? !project.startsWith("demo-") : !process.env.FIREBASE_SERVICE_ACCOUNT_KEY && !process.env.GOOGLE_APPLICATION_CREDENTIALS)) {
+  console.error("Run this through npm run practice:<status|load|remove>, with the live key set up as docs/practice-data.md says.");
   process.exit(1);
 }
 

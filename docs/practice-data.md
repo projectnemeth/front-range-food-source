@@ -11,9 +11,18 @@ npm run practice:load      # add it
 npm run practice:remove    # delete all of it
 ```
 
-These need the live Firebase key in `.env.practice` (git-ignored; one line,
-`FIREBASE_SERVICE_ACCOUNT_KEY=…`, plus `NEXT_PUBLIC_FIREBASE_PROJECT_ID`). Delete that
-file when practice is over.
+These need a Firebase key for the live project (Vercel keeps its copy sealed). In the
+Firebase console: Project settings → Service accounts → Generate new private key. Save the
+file in this folder as `practice-key.json` (git-ignored), and create `.env.practice`
+(git-ignored) with:
+
+```
+NEXT_PUBLIC_FIREBASE_PROJECT_ID=frfs-8535b
+GOOGLE_APPLICATION_CREDENTIALS=./practice-key.json
+```
+
+When practice is over, delete the key file and revoke the key (Google Cloud console →
+IAM → Service accounts → the firebase-adminsdk account → Keys).
 
 ## What gets loaded
 

@@ -48,3 +48,4 @@ next-env.d.ts
 /playwright-report/
 *-debug.log
 /.practice-logins.txt
+/practice-key.json
