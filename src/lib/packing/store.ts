@@ -112,14 +112,27 @@ export class PackingStore {
     throw new PackingError(503, "Could not create an order code. Try the import again.");
   }
 
+  /** Whether this date is a practice pickup loaded by scripts/practice-data.ts. */
+  async isPractice(pickupDate: string) {
+    const snap = await this.db
+      .collection("batches")
+      .where("pickupDate", "==", pickupDate)
+      .where("practice", "==", true)
+      .limit(1)
+      .get();
+    return !snap.empty;
+  }
+
   async summary(pickupDate: string) {
-    const [orders, day] = await Promise.all([
+    const [orders, day, practice] = await Promise.all([
       this.ordersFor(pickupDate),
       this.db.collection("packingDays").doc(pickupDate).get(),
+      this.isPractice(pickupDate),
     ]);
     const current = orders.filter((o) => !o.missingFromLatestImport);
     return {
       pickupDate,
+      practice,
       day: day.exists ? day.data() : null,
       families: current.length,
       packed: current.filter((o) => o.packed).length,

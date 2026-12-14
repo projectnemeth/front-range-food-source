@@ -82,6 +82,7 @@ export async function POST(request: NextRequest) {
       const built = buildOrderSheets({
         snapshot: { sheetTitle: "2025", columnCount: 39, headers: command.headers },
         pickupDate: command.pickupDate,
+        practice: await store.isPractice(command.pickupDate),
         rows,
       });
       if (!built.layout.layoutMatches)

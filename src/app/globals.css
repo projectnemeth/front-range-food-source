@@ -1056,3 +1056,11 @@ textarea.input {
   font-size: var(--font-size-sm);
   padding: 6px 12px;
 }
+/* On the packing screens, which have no footer. */
+.help-floating {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 900;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}

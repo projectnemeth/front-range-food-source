@@ -183,3 +183,15 @@ test("request totals count families per item", () => {
     { heading: "Frozen meat & meals", items: [{ name: "Beef", families: 1 }] },
   ]);
 });
+
+test("practice rows go only to a practice pickup, and a practice pickup takes only them", () => {
+  const rows = [
+    row(2, { 1: "PRACTICE-01", 2: "Practice Family", 23: "Rice/arroz" }),
+    row(3, { 1: "0412", 2: "Real Family", 23: "Rice/arroz" }),
+  ];
+  const real = buildOrderSheets(input(rows));
+  assert.deepEqual(real.sheets.map((s) => s.name), ["Real Family"]);
+  const practice = buildOrderSheets({ ...input(rows), pickupDate: "2027-01-09", practice: true });
+  assert.deepEqual(practice.sheets.map((s) => [s.name, s.pickupDate]), [["Practice Family", "2027-01-09"]]);
+  assert.equal(practice.otherDates, 1);
+});

@@ -10,12 +10,16 @@ import { useLanguage } from "@/context/LanguageContext";
 export default function AppChrome({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const { t } = useLanguage();
-  if (
-    ["/pickup", "/pack", "/packing"].some(
-      (root) => path === root || path.startsWith(`${root}/`),
-    )
-  )
-    return <>{children}</>;
+  const under = (root: string) => path === root || path.startsWith(`${root}/`);
+  // Packing screens keep their own design, with Help me floating in a corner.
+  if (under("/pack") || under("/packing"))
+    return (
+      <>
+        {children}
+        <HelpTour floating />
+      </>
+    );
+  if (under("/pickup")) return <>{children}</>;
   return (
     <>
       <header className="site-header no-print">

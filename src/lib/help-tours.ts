@@ -14,11 +14,80 @@ export interface Tour {
   /** Routes where this tour is the one offered first. */
   matches: (path: string) => boolean;
   adminOnly?: boolean;
+  /** Volunteer screens (packing, the iPad). Offered there, and to administrators elsewhere. */
+  staff?: boolean;
   title: Partial<Record<Language, string>> & { en: string };
   steps: Partial<Record<Language, TourStep[]>> & { en: TourStep[] };
 }
 
 export const tours: Tour[] = [
+  {
+    id: "packing",
+    path: "/packing/manage",
+    matches: (p) => p.startsWith("/packing"),
+    staff: true,
+    title: { en: "Print sheets and follow packing" },
+    steps: {
+      en: [
+        {
+          title: "Saturday sheets & packing",
+          body: "The coordinator's page for one distribution: bring in the families' orders, print a sheet for each family, then watch packing as it happens. Sign in with your coordinator account if asked.",
+        },
+        {
+          target: "packing-import",
+          title: "1. Import the orders",
+          body: "Check the pickup date, then choose the form responses file: in the responses spreadsheet, File → Download → Comma-separated values (.csv). Only this date's orders are taken. Importing again later is safe: new and changed orders are added and packing already done is kept.",
+        },
+        {
+          target: "packing-print",
+          title: "2. Print the sheets",
+          body: "Layout A is for packing on the iPad: the packer scans the sheet's code. Layout B has tick boxes for volunteers who'd rather pack on paper. Both have the family's name, a box count and a marked space for Saturday's arrival label.",
+        },
+        {
+          target: "packing-progress",
+          title: "3. Packing progress",
+          body: "How many families are packed, who packed them and how many boxes. Needs a look lists boxes finished with items left unticked, or orders that changed after packing. Mark packed on paper records a paper sheet from here if no iPad is handy.",
+        },
+        {
+          title: "Practice pickups",
+          body: "A pickup marked PRACTICE (orange notice) holds fictional families for training. Import the practice form responses file for it; real responses are never mixed in.",
+        },
+      ],
+    },
+  },
+  {
+    id: "pack",
+    path: "/pack",
+    matches: (p) => p.startsWith("/pack") && !p.startsWith("/packing"),
+    staff: true,
+    title: { en: "Pack a box on the iPad" },
+    steps: {
+      en: [
+        {
+          title: "Packing on the iPad",
+          body: "Type your name once; it's saved with every family you pack. If someone else picks up the iPad, they press Not you? at the top.",
+        },
+        {
+          target: "pack-code",
+          title: "Open a family",
+          body: "Pick up the next sheet from the pile. Scan its QR code with the iPad camera, or type the code printed under it, and press Open.",
+        },
+        {
+          title: "Pack and tick",
+          body: "The family's dry goods are listed shelf by shelf. Tick each item as it goes in the box. Read the flags and the family's note at the top (gluten free, vegan, baby needs).",
+        },
+        {
+          title: "Finish",
+          body: "Set how many boxes you used with − and +, then press Done. If something isn't ticked, the iPad asks before finishing, so the coordinator sees it under Needs a look. Write the family's name on every box and tape the sheet to the first one.",
+        },
+        {
+          target: "pack-mode",
+          title: "Packed on paper?",
+          body: "Volunteers who packed with the paper sheet hand it over. Press Record paper sheets, scan the sheet on the finished box, enter the box count, and mark any items left unticked. The iPad stays in this mode until you switch back.",
+        },
+      ],
+    },
+  },
   {
     id: "open-ordering",
     path: "/admin/settings",
@@ -241,7 +310,12 @@ export const tours: Tour[] = [
 
 /** Tours this visitor may take, the one for the current page first. */
 export function toursFor(path: string, admin: boolean): Tour[] {
-  const available = tours.filter((tour) => admin || !tour.adminOnly);
+  const staffPage = /^\/pack(ing)?(\/|$)/.test(path);
+  const available = tours.filter((tour) =>
+    staffPage
+      ? tour.staff
+      : (admin || !tour.adminOnly) && (admin || !tour.staff),
+  );
   const first = available.find((tour) => tour.matches(path));
   return first ? [first, ...available.filter((t) => t !== first)] : available;
 }

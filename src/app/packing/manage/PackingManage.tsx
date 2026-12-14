@@ -2,10 +2,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { parseCsv } from "@/lib/packing/csv";
 import { reviewPickupTimestamp } from "@/lib/fulfillment/pickup-window";
+import { isPracticeId } from "@/lib/practice";
 import styles from "./manage.module.css";
 
 type Summary = {
   pickupDate: string;
+  practice?: boolean;
   day: {
     importedAt: string;
     importedBy: string;
@@ -129,8 +131,12 @@ export default function PackingManage() {
       // address, county, email, phone, language or ethnicity columns.
       const selected = data
         .map((cells, i) => ({ rowNumber: i + 2, cells: cells.slice(0, 39) }))
-        .filter(
-          (r) => reviewPickupTimestamp(r.cells[0] ?? "").pickupDate === date,
+        // A practice pickup takes only the practice families' rows; a real one never does.
+        .filter((r) =>
+          summary?.practice && summary.pickupDate === date
+            ? isPracticeId(r.cells[1])
+            : !isPracticeId(r.cells[1]) &&
+              reviewPickupTimestamp(r.cells[0] ?? "").pickupDate === date,
         )
         .map((r) => ({
           ...r,
@@ -228,7 +234,7 @@ export default function PackingManage() {
         )}
         {message && <p className={styles.ok}>{message}</p>}
 
-        <section className={styles.card}>
+        <section className={styles.card} data-tour="packing-import">
           <label className={styles.row}>
             Distribution{" "}
             <input
@@ -254,6 +260,12 @@ export default function PackingManage() {
               if (f) void upload(f);
             }}
           />
+          {summary?.practice && summary.pickupDate === date && (
+            <p className={styles.practice}>
+              PRACTICE pickup: fictional families only. Import the practice form
+              responses file; real responses are ignored for this date.
+            </p>
+          )}
           {summary?.day && (
             <p className={styles.muted}>
               Last import {time(summary.day.importedAt)} by{" "}
@@ -264,7 +276,7 @@ export default function PackingManage() {
 
         {summary && summary.families > 0 && (
           <>
-            <section className={styles.card}>
+            <section className={styles.card} data-tour="packing-print">
               <h2>2. Print the sheets</h2>
               <p>
                 One print job, two pages per family, alphabetical by first name.
@@ -298,7 +310,7 @@ export default function PackingManage() {
               </p>
             </section>
 
-            <section className={styles.card}>
+            <section className={styles.card} data-tour="packing-progress">
               <h2>3. Packing progress</h2>
               <p className={styles.big}>
                 <b>{summary.packed}</b> of <b>{summary.families}</b> families

@@ -21,22 +21,22 @@ import { Temporal } from "@js-temporal/polyfill";
 import type { Firestore, Query } from "firebase-admin/firestore";
 import { adminAuth, adminDb } from "../src/lib/firebase-admin";
 import { denverInstant } from "../src/lib/dates";
-import { reviewPickupTimestamp } from "../src/lib/fulfillment/pickup-window";
 import headers from "../src/lib/fulfillment/form-response-headers.json";
 import { key, normalize } from "../src/lib/pickup/model";
 import { reservationId, reservationValue } from "../src/lib/server/profiles";
 import { demoFamilies, formRows, orderFor, previousDistributions, rand } from "./demo-data";
 
-// A real distribution Saturday that has already passed, so the packing import accepts
-// form responses for it and it can never collide with a pickup still to come.
-const DATE = "2026-12-05";
+// A Saturday that is never a distribution (the 2nd Saturday), so it can't mix with a real
+// pickup. Packing accepts the practice families' rows (IDs PRACTICE-…) for a pickup
+// marked practice, and real pickups never take them.
+const DATE = "2027-01-09";
 const BATCH_ID = `BATCH_practice_${DATE}`;
 const EVENT_ID = `practice-${DATE}`;
-const SHEET_ID = 900_001_205; // no real tab has this id
-const LABEL = "PRACTICE Dec 5";
+const SHEET_ID = 900_010_109; // no real tab has this id
+const LABEL = "PRACTICE Jan 9";
 const ROOT = process.cwd();
 const LOGINS = path.join(ROOT, ".practice-logins.txt");
-const CSV = path.resolve(ROOT, "..", "Practice form responses - Dec 5 (fictional).csv");
+const CSV = path.resolve(ROOT, "..", "Practice form responses - Jan 9 (fictional).csv");
 
 const families = demoFamilies({
   uid: (n) => `practice-family-${n}`,
@@ -100,7 +100,7 @@ async function load() {
       "Practice family logins for the live site (fictional families; git-ignored, do not commit).",
       `Password for all of them: ${password}`,
       "",
-      ...families.map((f) => `${f.email}  ${f.name}${ordered.includes(f) ? "  (has a Dec 5 practice order)" : ""}`),
+      ...families.map((f) => `${f.email}  ${f.name}${ordered.includes(f) ? "  (has a Jan 9 practice order)" : ""}`),
       "",
     ].join("\n"),
     { mode: 0o600 },
@@ -121,14 +121,15 @@ async function load() {
   }
 
   // The practice pickup: ordering closed, 16 orders in, not the app's current pickup.
-  const [prev] = previousDistributions(DATE, 1);
+  // Ordering ran from Monday Dec 7 to the Tuesday before, so the orders are already in.
+  const [prev] = previousDistributions(DATE, 3);
   const open = denverInstant(`${Temporal.PlainDate.from(prev).add({ days: 2 })}T09:00`);
   const close = denverInstant(`${Temporal.PlainDate.from(DATE).subtract({ days: 4 })}T09:00`);
   await adminDb.doc(`batches/${BATCH_ID}`).create({
     id: BATCH_ID, name: `PRACTICE pickup ${DATE}`, pickupDate: DATE, scheduledOpen: open, scheduledClose: close,
     status: "CLOSED", createdAt: new Date(Date.parse(open) - 86400000).toISOString(), practice: true,
   });
-  const span = Date.parse(close) - Date.parse(open);
+  const span = Math.min(Date.parse(close), Date.now()) - Date.parse(open);
   for (const f of ordered) {
     const createdAt = new Date(Date.parse(open) + Math.floor(rand() * span)).toISOString();
     const ref = adminDb.collection("orders").doc();
@@ -137,10 +138,7 @@ async function load() {
   }
 
   // The same 16 families as Google Form responses, for the packing import.
-  const rows = formRows(ordered, (i) => `11/${24 + (i % 6)}/2026 ${9 + (i % 9)}:${String((i * 7) % 60).padStart(2, "0")}:00`);
-  for (const r of rows)
-    if (reviewPickupTimestamp(r.cells[0]).pickupDate !== DATE)
-      throw new Error(`Practice timestamp ${r.cells[0]} does not belong to ${DATE}.`);
+  const rows = formRows(ordered, (i) => `12/${8 + (i % 6)}/2026 ${9 + (i % 9)}:${String((i * 7) % 60).padStart(2, "0")}:00`);
   writeFileSync(CSV, [headers, ...rows.map((r) => r.cells)].map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n");
 
   // The Saturday check-in list: all 24 (8 never ordered, as happens).

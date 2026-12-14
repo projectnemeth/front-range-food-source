@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isPracticeId } from "../practice";
 import headers from "./form-response-headers.json";
 import { formResponseMapping } from "./form-response-review";
 import { reviewPickupTimestamp } from "./pickup-window";
@@ -92,6 +93,8 @@ const inputSchema = z
     snapshot: sourcePreflightSchema.shape.snapshot,
     /** Only responses whose candidate pickup date matches are included. */
     pickupDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    /** A practice pickup (scripts/practice-data.ts): it takes the PRACTICE- rows, whatever their timestamp. */
+    practice: z.boolean().optional(),
     rows: z
       .array(
         z
@@ -191,8 +194,15 @@ export function buildOrderSheets(input: unknown) {
     return { layout, choicesVerified: formChoicesVerified, sheets: [], otherDates: 0, undated: 0 };
   const populated = parsed.rows.filter((r) => r.cells.some((v) => v?.trim()));
   const built = populated.map(buildSheet);
-  const sheets = built.filter((s) => s.pickupDate === parsed.pickupDate);
-  const undated = built.filter((s) => s.pickupDate === null).length;
+  // Practice rows go only to a practice pickup, and a practice pickup takes only them.
+  const belongs = (s: OrderSheet) =>
+    parsed.practice
+      ? isPracticeId(s.foodBankId)
+      : !isPracticeId(s.foodBankId) && s.pickupDate === parsed.pickupDate;
+  const sheets = built
+    .filter(belongs)
+    .map((s) => (parsed.practice ? { ...s, pickupDate: parsed.pickupDate } : s));
+  const undated = built.filter((s) => !belongs(s) && s.pickupDate === null).length;
   const repeated = (key: (s: OrderSheet) => string, issue: string) => {
     const seen = new Map<string, number>();
     for (const s of sheets) if (key(s)) seen.set(key(s), (seen.get(key(s)) ?? 0) + 1);

@@ -46,7 +46,7 @@ interface Box {
 
 // The footer's "Help me" button and the guided tour it opens: a dialog that steps
 // through the current page, dimming everything but the part each step explains.
-export default function HelpTour() {
+export default function HelpTour({ floating = false }: { floating?: boolean }) {
   const path = usePathname();
   const router = useRouter();
   const { profile } = useAuth();
@@ -165,7 +165,7 @@ export default function HelpTour() {
       <button
         ref={button}
         type="button"
-        className="help-button"
+        className={floating ? "help-button help-floating no-print" : "help-button"}
         aria-haspopup="dialog"
         onClick={() => available[0] && start(available[0])}
       >

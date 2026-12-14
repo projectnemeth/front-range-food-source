@@ -378,6 +378,7 @@ export default function Pack() {
               </>
             )}
             <form
+              data-tour="pack-code"
               onSubmit={(e) => {
                 e.preventDefault();
                 openCode(codeDraft);
@@ -397,7 +398,7 @@ export default function Pack() {
                 Open
               </button>
             </form>
-            <p className={styles.modeSwitch}>
+            <p className={styles.modeSwitch} data-tour="pack-mode">
               {paperMode ? (
                 <button
                   className={styles.link}
