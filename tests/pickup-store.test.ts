@@ -506,6 +506,28 @@ test("unauthenticated worker cannot dispatch jobs or sync Google Sheets", async 
     401,
   );
 });
+test("the worker treats a CRON_SECRET shorter than 32 characters as unset", async () => {
+  const call = (secret: string) =>
+    worker(
+      new Request("http://localhost/api/pickup/worker", {
+        headers: { Authorization: "Bearer " + secret },
+      }),
+    );
+  const before = process.env.CRON_SECRET;
+  try {
+    const short = "w".repeat(31);
+    process.env.CRON_SECRET = short;
+    assert.equal((await call(short)).status, 401);
+    const long = "w".repeat(32);
+    process.env.CRON_SECRET = long;
+    assert.equal((await call("w".repeat(31))).status, 401);
+    // Authentication passes; what the worker then does is covered elsewhere.
+    assert.notEqual((await call(long)).status, 401);
+  } finally {
+    if (before === undefined) delete process.env.CRON_SECRET;
+    else process.env.CRON_SECRET = before;
+  }
+});
 test("print-state diagnostics read the provider response without resending", async () => {
   const first = await store.action(action(), "device:1");
   const result = await store.checkPrintStatus(first.job!.id);

@@ -39,7 +39,7 @@ const env = {
   PICKUP_PRINT_PROVIDER: "bridge",
   PICKUP_PRINTER_CONFIG: JSON.stringify({ id: 1, dpi: 203, widthIn: 3, heightIn: 2 }),
   PICKUP_BRIDGE_SECRET: secret,
-  CRON_SECRET: "sandbox-cron-secret-0001",
+  CRON_SECRET: "sandbox-cron-secret-0001-local-only",
 };
 for (const name of [
   "FIREBASE_SERVICE_ACCOUNT_KEY",

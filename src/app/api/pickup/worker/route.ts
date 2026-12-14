@@ -9,9 +9,11 @@ export const maxDuration = 300;
 export async function GET(request: Request) {
   try {
     enabled();
+    // A short secret is treated as unset, as the print bridge route does.
     const secret = process.env.CRON_SECRET;
     if (
       !secret ||
+      secret.length < 32 ||
       !matches(request.headers.get("authorization") || "", "Bearer " + secret)
     )
       throw new PickupError(401, "Worker authentication required.");
