@@ -4,6 +4,8 @@
 //
 //   npm run practice:status    what is there now
 //   npm run practice:load      add the practice families and pickup
+//   npm run practice:no-shows  put three practice families on the No Show list
+//                              (load does this too; for data loaded before it did)
 //   npm run practice:remove    delete everything practice (including any demo orders
 //                              the practice families placed in a real pickup)
 //
@@ -23,6 +25,7 @@ import { adminAuth, adminDb } from "../src/lib/firebase-admin";
 import { denverInstant } from "../src/lib/dates";
 import headers from "../src/lib/fulfillment/form-response-headers.json";
 import { key, normalize } from "../src/lib/pickup/model";
+import { nameKey } from "../src/lib/pickup/no-show";
 import { reservationId, reservationValue } from "../src/lib/server/profiles";
 import { demoFamilies, formRows, orderFor, previousDistributions, rand } from "./demo-data";
 
@@ -35,7 +38,11 @@ const EVENT_ID = `practice-${DATE}`;
 const SHEET_ID = 900_010_109; // no real tab has this id
 const LABEL = "PRACTICE Jan 9";
 const ROOT = process.cwd();
-const LOGINS = path.join(ROOT, ".practice-logins.txt");
+// A rehearsal against the emulators must never overwrite the live logins.
+const LOGINS = path.join(
+  ROOT,
+  process.env.FIRESTORE_EMULATOR_HOST ? ".practice-logins.emulator.txt" : ".practice-logins.txt",
+);
 const CSV = path.resolve(ROOT, "..", "Practice form responses - Jan 9 (fictional).csv");
 
 const families = demoFamilies({
@@ -80,7 +87,30 @@ async function status(db: Firestore = adminDb) {
     packingOrders: await count(db.collection("packingOrders").where("pickupDate", "==", DATE)),
     checkInList: await count(db.collection("pickupRegistrations").where("eventId", "==", EVENT_ID)),
     labels: await count(db.collection("pickupJobs").where("eventId", "==", EVENT_ID)),
+    noShowList: await count(db.collection("noShowList").where("practice", "==", true)),
   };
+}
+
+/**
+ * Three practice families on the No Show list, so check-in and packing show all three
+ * cases: the same name (flagged), the same phone and a misspelled name (both "possible",
+ * for the coordinator to confirm or set aside). Real families never match practice entries.
+ */
+async function loadNoShows() {
+  const missed = ["2026-12-19"];
+  const [same, phone, typo] = [families[0], families[1], families[3]];
+  const entries = [
+    { id: "practice-noshow-1", name: same.name, phoneSearch: "" },
+    { id: "practice-noshow-2", name: "Practice Spouse", phoneSearch: phone.phone },
+    // Last letter dropped: a typo.
+    { id: "practice-noshow-3", name: typo.name.slice(0, -1), phoneSearch: "" },
+  ];
+  for (const e of entries)
+    await adminDb.doc(`noShowList/${e.id}`).set({
+      ...e, nameKey: nameKey(e.name), missed, active: true, source: "list",
+      addedAt: new Date().toISOString(), addedBy: "practice-data", practice: true,
+    });
+  console.log(`No Show list: ${entries.map((e) => e.name).join(", ")} (practice)`);
 }
 
 function csvCell(v: string) {
@@ -154,6 +184,7 @@ async function load() {
       ...normalize({ name: f.name, phone: f.phone.replace(/(\d{3})(\d{3})(\d{4})/, "($1) $2-$3"), householdSize: f.familySize.total }),
     });
   }
+  await loadNoShows();
   console.log("Loaded:", await status());
   console.log(`Logins: ${path.relative(ROOT, LOGINS)}\nForm responses for the packing import: ${CSV}`);
 }
@@ -188,15 +219,22 @@ async function remove() {
   const labels = await deleteAll(adminDb.collection("pickupJobs").where("eventId", "==", EVENT_ID));
   const registrations = await deleteAll(adminDb.collection("pickupRegistrations").where("eventId", "==", EVENT_ID));
   await adminDb.doc(`pickupEvents/${key(EVENT_ID)}`).delete();
+  const noShows = await deleteAll(adminDb.collection("noShowList").where("practice", "==", true));
 
   console.log("Removed:", {
-    families: UIDS.length - auth.failureCount, orders, reservations, packing, registrations, labels,
+    families: UIDS.length - auth.failureCount, orders, reservations, packing, registrations, labels, noShows,
   });
   console.log("Left:", await status());
 }
 
 const command = process.argv[2];
-(command === "load" ? load() : command === "remove" ? remove() : status().then((s) => console.log(`Practice data in ${project}:`, s)))
+(command === "load"
+  ? load()
+  : command === "remove"
+    ? remove()
+    : command === "no-shows"
+      ? loadNoShows()
+      : status().then((s) => console.log(`Practice data in ${project}:`, s)))
   .catch((e) => {
     console.error(e);
     process.exitCode = 1;

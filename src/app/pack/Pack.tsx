@@ -32,6 +32,8 @@ type Order = {
   packed: { by: string; at: string; boxes: number; unticked: string[] } | null;
   changedAfterPacking: boolean;
   missingFromLatestImport: boolean;
+  /** On the No Show list: they get a pre-packed box, not this order. */
+  noShow?: boolean;
 };
 
 const NAME_KEY = "frfs_packer_name";
@@ -428,6 +430,13 @@ export default function Pack() {
         ) : (
           <>
             <section className={styles.family}>
+              {order.noShow && (
+                <p className={styles.noShow} role="alert">
+                  <b>NO SHOW: don’t pack this order.</b> This family missed a
+                  pickup and gets a pre-packed box on Saturday instead. Ask the
+                  coordinator if you think that’s wrong.
+                </p>
+              )}
               <h1>{order.name || "(no name given)"}</h1>
               <p>
                 {day(order.pickupDate)}

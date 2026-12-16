@@ -18,6 +18,19 @@ import {
   type PickupEvent,
 } from "./model";
 import { renderZpl_ } from "./label";
+import {
+  NoShowStore,
+  applies,
+  dismissSchema,
+  flagSchema,
+  recordPickupSchema,
+  statusFor,
+  unflagSchema,
+  shortDate,
+  today as denverToday,
+  type NoShowEntry,
+} from "./no-show";
+import { NoShowSheet, NO_SHOW_TAB } from "./no-show-sheet";
 import { bridgeHealth } from "./bridge";
 import {
   columnName,
@@ -257,8 +270,21 @@ export class PickupStore {
       throw new PickupError(409, "Select an enabled pickup event.");
     return event;
   }
+  /** The pickup date of an enabled event, as events() works it out. */
+  async pickupDate(eventId: string) {
+    return (await this.events()).find((e) => e.id === eventId)?.pickupDate;
+  }
+  /** No Show list entries that apply to a pickup on this date. */
+  async noShowEntries(pickupDate?: string | null) {
+    return (await new NoShowStore(this.db).active()).filter((e) =>
+      applies(e, pickupDate),
+    );
+  }
   async list(eventId: string) {
-    await this.event(eventId);
+    const event = await this.event(eventId);
+    const entries = (await this.noShowEntries(await this.pickupDate(eventId)))
+      // Practice families only ever match practice entries, and real ones real ones.
+      .filter((e) => !!e.practice === !!event.practice);
     const [regs, jobs] = await Promise.all([
       this.db
         .collection("pickupRegistrations")
@@ -286,6 +312,7 @@ export class PickupStore {
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
         return {
           ...r,
+          noShow: r.checkedInAt ? null : statusFor(r, entries),
           jobs: related.slice(0, 5).map(publicJob),
           lastJob: related[0] ? publicJob(related[0]) : null,
         };
@@ -301,6 +328,11 @@ export class PickupStore {
         "Enter a reprint reason of at least five characters.",
       );
     const profile = request.action === "checkinOnly" ? null : printer();
+    // Read before the transaction: the list is small and changes rarely. The entries a
+    // check-in uses up are read again inside it.
+    const listed = arriving
+      ? await new NoShowStore(this.db).active()
+      : ([] as NoShowEntry[]);
     const result = await this.db.runTransaction(async (tx) => {
       const rRef = this.reg(request.id),
         opRef = this.db.doc(`pickupRequests/${key(request.token)}`);
@@ -344,6 +376,31 @@ export class PickupStore {
           409,
           "Registration changed. Refresh and review it.",
         );
+      // A No Show gets a pre-packed box whatever the iPad sent: its list may be stale.
+      const noShow = arriving
+        ? statusFor(
+            r,
+            listed.filter(
+              (e) =>
+                !!e.practice === !!event.practice &&
+                applies(
+                  e,
+                  event.pickupDate ||
+                    dateForPickup(event.sourceTitle || event.label, new Date()),
+                ),
+            ),
+          )
+        : null;
+      const usedUp =
+        noShow?.status === "flagged" && noShow.entries.length
+          ? (
+              await tx.getAll(
+                ...noShow.entries.map((e) =>
+                  this.db.doc(`noShowList/${e.id}`),
+                ),
+              )
+            ).filter((d) => (d.data() as NoShowEntry | undefined)?.active)
+          : [];
       if (r.reviewRequired)
         throw new PickupError(
           409,
@@ -366,9 +423,11 @@ export class PickupStore {
           : undefined;
       if (prior) return { record: r, job: prior, reused: true };
       const stamp = now();
-      if (arriving && request.prepackedReason) {
-        r.prepackedReason = request.prepackedReason;
-        r.previousNoShow = request.prepackedReason === "noShow";
+      const reason =
+        noShow?.status === "flagged" ? "noShow" : request.prepackedReason;
+      if (arriving && reason) {
+        r.prepackedReason = reason;
+        r.previousNoShow = reason === "noShow";
         r.pickupType = "prepacked";
       }
       const arrival = arriving
@@ -405,6 +464,18 @@ export class PickupStore {
         if (job) r.arrivalJobId = job.id;
         tx.set(rRef, r);
         this.dirty(tx);
+        // Next pickup only: once they have had their pre-packed box, they are off the list.
+        for (const d of usedUp)
+          tx.update(d.ref, {
+            active: false,
+            usedAt: stamp,
+            usedBy: actor,
+            usedFor: { registrationId: r.id, eventId: r.eventId, name: r.name },
+            // The No Show List tab hears about it in the background sync.
+            ...((d.data() as NoShowEntry).sheet
+              ? { boxGiven: shortDate(denverToday()), sheetPending: true }
+              : {}),
+          });
       } else if (request.action === "reprint" && r.checkedInAt && arrival) {
         r.arrival = arrival;
         tx.set(rRef, r);
@@ -724,7 +795,10 @@ export class PickupStore {
       })
       .parse(input);
     const found = (await tabs()).find((t) => t.sheetId === q.sourceSheetId);
-    if (!found || ["FRFS Attendance", LOOKUP_TAB].includes(found.title))
+    if (
+      !found ||
+      ["FRFS Attendance", LOOKUP_TAB, NO_SHOW_TAB].includes(found.title)
+    )
       throw new PickupError(409, "Choose a source pickup tab.");
     const event: PickupEvent = {
       id: `sheet-${q.sourceSheetId}`,
@@ -955,6 +1029,178 @@ export class PickupStore {
         lastSync,
       };
     });
+  }
+  /**
+   * Changes a registration's No Show decision. The revision goes up so an iPad still
+   * showing the old state has to refresh before it can check the family in.
+   */
+  private async changeNoShow(
+    q: { id: string; revision: number },
+    actor: string,
+    change: (
+      r: Registration,
+      entries: NoShowEntry[],
+    ) => Partial<Registration> & { audit: Record<string, unknown> },
+  ) {
+    const listed = await new NoShowStore(this.db).active();
+    return this.db.runTransaction(async (tx) => {
+      const ref = this.reg(q.id),
+        r = (await tx.get(ref)).data() as Registration | undefined;
+      if (!r || r.inactive || r.revision !== q.revision)
+        throw new PickupError(409, "This family changed. Refresh and try again.");
+      if (r.checkedInAt)
+        throw new PickupError(
+          409,
+          "This family has already checked in. No Show changes apply before check-in.",
+        );
+      const event = (
+        await tx.get(this.db.doc(`pickupEvents/${key(r.eventId)}`))
+      ).data() as PickupEvent | undefined;
+      const entries = listed.filter(
+        (e) =>
+          !!e.practice === !!event?.practice &&
+          applies(e, event?.pickupDate || null),
+      );
+      const { audit, ...update } = change(r, entries);
+      tx.update(ref, { ...update, revision: r.revision + 1 });
+      tx.create(this.db.collection("pickupAudit").doc(), {
+        type: "no-show",
+        registrationId: r.id,
+        eventId: r.eventId,
+        actor,
+        at: now(),
+        ...audit,
+      });
+      this.dirty(tx);
+      return { message: "Saved. Nothing was printed." };
+    });
+  }
+  /** Friday review: this family is a No Show, by hand or by confirming a possible match. */
+  async flagNoShow(input: unknown, actor: string) {
+    const q = flagSchema.parse(input);
+    return this.changeNoShow(q, actor, (r) => ({
+      noShowFlag: {
+        by: actor,
+        at: now(),
+        note: clean(q.note),
+        entryId: q.entryId || null,
+      },
+      noShowDismissed: (r.noShowDismissed || []).filter(
+        (id) => id !== q.entryId,
+      ),
+      audit: { action: "flag", note: clean(q.note), entryId: q.entryId || null },
+    }));
+  }
+  /** Not a No Show: clears a hand flag and sets aside every list entry that matched. */
+  async clearNoShow(input: unknown, actor: string) {
+    const q = unflagSchema.parse(input);
+    return this.changeNoShow(q, actor, (r, entries) => {
+      const status = statusFor({ ...r, noShowFlag: null }, entries);
+      const ids = [
+        ...(status?.entries || []),
+        ...(status?.possible || []),
+      ].map((e) => e.id);
+      return {
+        noShowFlag: null,
+        noShowDismissed: [...new Set([...(r.noShowDismissed || []), ...ids])],
+        audit: { action: "clear", entryIds: ids },
+      };
+    });
+  }
+  /** A possible match is a different person. */
+  async dismissNoShow(input: unknown, actor: string) {
+    const q = dismissSchema.parse(input);
+    return this.changeNoShow(q, actor, (r) => ({
+      noShowDismissed: [
+        ...new Set([...(r.noShowDismissed || []), q.entryId]),
+      ],
+      ...(r.noShowFlag?.entryId === q.entryId ? { noShowFlag: null } : {}),
+      audit: { action: "dismiss", entryId: q.entryId },
+    }));
+  }
+  /** After a pickup: adds the families who never arrived to the No Show list. */
+  async recordNoShows(input: unknown, actor: string) {
+    const q = recordPickupSchema.parse(input);
+    const event = await this.event(q.eventId);
+    const pickupDate = (await this.pickupDate(q.eventId)) || null;
+    const regs = await this.db.getAll(...q.ids.map((id) => this.reg(id)));
+    const people = regs
+      .map((d) => d.data() as Registration | undefined)
+      .filter(
+        (r): r is Registration =>
+          !!r && r.eventId === q.eventId && !r.inactive && !r.checkedInAt,
+      )
+      .map((r) => ({
+        name: r.name,
+        phoneSearch: r.phoneSearch.length >= 7 ? r.phoneSearch.slice(-10) : "",
+        externalId: r.externalId || "",
+      }));
+    if (!people.length)
+      throw new PickupError(
+        409,
+        "None of those families are still expected. Refresh the list.",
+      );
+    const result = await new NoShowStore(this.db).addMissed(
+      people,
+      pickupDate,
+      { by: actor, practice: !!event.practice },
+    );
+    return {
+      ...result,
+      message:
+        `${result.added} added to the No Show list` +
+        (event.practice ? "" : " and the No Show List tab") +
+        (result.skipped ? `; ${result.skipped} already recorded for this pickup` : "") +
+        ".",
+    };
+  }
+  /**
+   * For the packing sheets of one pickup date: a function that says whether an order's
+   * family is a No Show. A family on the check-in list is matched through its ID#, so
+   * the coordinator's decisions count; anyone else by name against the list.
+   */
+  async noShowLookup(pickupDate: string) {
+    const events = (await this.events()).filter(
+      (e) => e.pickupDate === pickupDate,
+    );
+    const practice = events.some((e) => e.practice);
+    const entries = (await this.noShowEntries(pickupDate)).filter(
+      (e) => !!e.practice === practice,
+    );
+    const byId = new Map<string, Registration>();
+    for (const e of events) {
+      const snap = await this.db
+        .collection("pickupRegistrations")
+        .where("eventId", "==", e.id)
+        .get();
+      for (const d of snap.docs) {
+        const r = d.data() as Registration;
+        if (!r.inactive && r.externalId)
+          byId.set(r.externalId.trim().toLowerCase(), r);
+      }
+    }
+    return (order: { foodBankId?: string | null; name: string }) => {
+      const r = order.foodBankId
+        ? byId.get(order.foodBankId.trim().toLowerCase())
+        : undefined;
+      if (r?.checkedInAt)
+        return r.prepackedReason === "noShow"
+          ? ({
+              status: "flagged",
+              flag: r.noShowFlag || null,
+              entries: [],
+              possible: [],
+            } as const)
+          : null;
+      return statusFor(
+        r || {
+          name: order.name,
+          phoneSearch: "",
+          externalId: order.foodBankId || "",
+        },
+        entries,
+      );
+    };
   }
   async resolveDuplicate(input: unknown, actor: string) {
     const q = z
@@ -1515,7 +1761,11 @@ export class PickupStore {
       .limit(5)
       .get();
     for (const doc of prepared.docs) await this.dispatch(doc.id);
-    return { prepared: prepared.size, attendance: await this.syncAttendance() };
+    return {
+      prepared: prepared.size,
+      attendance: await this.syncAttendance(),
+      noShowSheet: await new NoShowSheet(this.db).sync(),
+    };
   }
   async syncAttendance() {
     const ref = this.db.doc("pickupSync/attendance");

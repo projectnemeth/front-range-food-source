@@ -4,7 +4,8 @@ const hex_ = (text: string) =>
     .map((b) => "_" + b.toString(16).padStart(2, "0").toUpperCase())
     .join("");
 export function renderZpl_(
-  r: Pick<Registration, "name" | "phone" | "householdSize" | "pickupType">,
+  r: Pick<Registration, "name" | "phone" | "householdSize" | "pickupType"> &
+    Partial<Pick<Registration, "prepackedReason">>,
   p: Printer,
   copies: number,
   arrival: Arrival | null,
@@ -141,9 +142,13 @@ export function renderZpl_(
   }
   if (prepacked) {
     // Walk-up households get a white-on-black bar so packers grab a pre-packed box.
+    // A No Show's order is not on the table, so their bar says so first.
     const barH = Math.round(1.1 * u),
       textH = Math.round(0.8 * u),
-      text = "PRE-PACKED PICKUP",
+      text =
+        r.prepackedReason === "noShow"
+          ? "NO SHOW - PRE-PACKED BOX"
+          : "PRE-PACKED PICKUP",
       w = room(text, textH, aw - Math.round(0.6 * u)),
       top = y;
     out.push(

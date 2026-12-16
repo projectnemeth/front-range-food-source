@@ -47,8 +47,11 @@ Tests: `tests/packing.test.ts` (unit), `tests/packing-store.test.ts` (emulator: 
 - Set `PACKING_ENABLED=true` in Vercel Production and deploy. Pair the packing iPads in pickup Manage → iPads & phones, the same as check-in iPads.
 - Try it end to end once with a real CSV and a test print before a real distribution.
 
+## No Show families
+
+Built December 2026: see [No Show list](no-show.md). A family on the list gets a pre-packed box instead of its order. Its Saturday sheets start with **NO SHOW: do not pack this order**, the packing iPad shows the same warning, and the packing page lists it under *Needs a look*. Orders are matched to check-in families by ID#, otherwise by name.
+
 ## Not built
 
-- No-show list: matching orders to check-ins needs a reliable shared identity (see the [source mapping](fulfillment-source-mapping.md) cautions).
 - A Google Sheets reader. Imports are a manual CSV upload by design.
 - Photos of packed boxes.

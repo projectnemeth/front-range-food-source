@@ -26,6 +26,8 @@ import {
   printProvider,
 } from "./store";
 import { tabs } from "./google";
+import { NoShowStore } from "./no-show";
+import { NoShowSheet, NO_SHOW_TAB } from "./no-show-sheet";
 import {
   grantCoordinator,
   listCoordinators,
@@ -33,6 +35,8 @@ import {
   revokeCoordinator,
 } from "./coordinators";
 const store = new PickupStore(adminDb);
+const noShows = new NoShowStore(adminDb);
+const noShowSheet = new NoShowSheet(adminDb);
 const staff = new Set([
   "getStation",
   "listRegistrations",
@@ -57,6 +61,14 @@ const coordinatorMethods = new Set([
   "listCoordinators",
   "grantCoordinator",
   "revokeCoordinator",
+  "listNoShow",
+  "previewNoShowSheet",
+  "refreshNoShowSheet",
+  "removeNoShow",
+  "flagNoShow",
+  "clearNoShow",
+  "dismissNoShow",
+  "recordNoShows",
 ]);
 export function pickupFailure(error: unknown) {
   let status = 500,
@@ -264,7 +276,11 @@ export async function pickupPost(request: NextRequest) {
           checks,
           tabs: sourceTabs.filter(
             (t) =>
-              !["FRFS Attendance", "FRFS Attendance Data"].includes(t.title),
+              ![
+                "FRFS Attendance",
+                "FRFS Attendance Data",
+                NO_SHOW_TAB,
+              ].includes(t.title),
           ),
           events,
           lastChange: null,
@@ -339,6 +355,61 @@ export async function pickupPost(request: NextRequest) {
           .update({ revokedAt: Date.now(), revokedBy: who.id });
         result = { message: "Device access revoked." };
         break;
+      case "listNoShow": {
+        const [entries, sync, pending] = await Promise.all([
+          noShows.active(),
+          adminDb.doc("pickupSync/noShowSheet").get(),
+          adminDb
+            .collection("noShowList")
+            .where("sheetPending", "==", true)
+            .count()
+            .get(),
+        ]);
+        const s = sync.data() || {};
+        result = {
+          entries: entries.map((e) => ({
+            id: e.id,
+            name: e.name,
+            missed: e.missed,
+            externalId: e.externalId || "",
+            note: e.note || "",
+            source: e.source,
+            sheet: !!e.sheet,
+            practice: !!e.practice,
+            addedAt: e.addedAt,
+          })),
+          sheet: {
+            tab: NO_SHOW_TAB,
+            lastRefresh: s.lastRefresh || null,
+            lastRefreshBy: s.lastRefreshBy || null,
+            lastPush: s.lastPush || null,
+            lastError: s.lastError || null,
+            pending: pending.data().count,
+          },
+        };
+        break;
+      }
+      case "previewNoShowSheet":
+        result = await noShowSheet.refresh(false, who.email || who.id);
+        break;
+      case "refreshNoShowSheet":
+        result = await noShowSheet.refresh(true, who.email || who.id);
+        break;
+      case "removeNoShow":
+        result = await noShows.remove(text(args[0]), who.email || who.id);
+        break;
+      case "flagNoShow":
+        result = await store.flagNoShow(args[0], who.email || who.id);
+        break;
+      case "clearNoShow":
+        result = await store.clearNoShow(args[0], who.email || who.id);
+        break;
+      case "dismissNoShow":
+        result = await store.dismissNoShow(args[0], who.email || who.id);
+        break;
+      case "recordNoShows":
+        result = await store.recordNoShows(args[0], who.email || who.id);
+        break;
       case "syncAttendanceToSource":
         result = await store.exportAttendance();
         break;
@@ -366,6 +437,15 @@ export async function pickupPost(request: NextRequest) {
         await store.syncAttendance();
       });
     }
+    // Check-ins, removals and new no-shows are written to the No Show List tab.
+    if (
+      ["requestAction", "listRegistrations", "removeNoShow", "recordNoShows"].includes(
+        method,
+      )
+    )
+      after(async () => {
+        await noShowSheet.sync();
+      });
     const response = NextResponse.json(result, {
       headers: { "Cache-Control": "private, no-store" },
     });

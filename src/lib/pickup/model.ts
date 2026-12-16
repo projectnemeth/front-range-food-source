@@ -70,6 +70,10 @@ export interface Registration {
   pickupType?: string;
   prepackedReason?: "noShow" | "walkUp" | null;
   previousNoShow?: boolean;
+  /** A coordinator marked this family a No Show for this pickup (see no-show.ts). */
+  noShowFlag?: import("./no-show").NoShowFlag | null;
+  /** No Show list entries a coordinator said are a different person. */
+  noShowDismissed?: string[];
 }
 export interface PickupEvent {
   id: string;

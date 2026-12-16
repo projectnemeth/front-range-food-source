@@ -5,6 +5,7 @@ import { pickupFailure } from "@/lib/pickup/api";
 import { dateSchema } from "@/lib/packing/model";
 import { renderSheets } from "@/lib/packing/print";
 import { PackingError, PackingStore } from "@/lib/packing/store";
+import { PickupStore } from "@/lib/pickup/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,11 +28,17 @@ export async function GET(request: NextRequest) {
     const orders = (await store.ordersFor(pickupDate)).filter(
       (o) => !o.missingFromLatestImport && (!only || o.code === only),
     );
+    const noShow = await new PickupStore(adminDb).noShowLookup(pickupDate);
     const html = await renderSheets({
       pickupDate,
       layout,
       origin: request.nextUrl.origin,
-      orders,
+      orders: orders.map((o) => ({
+        ...o,
+        noShow:
+          noShow({ foodBankId: o.content.foodBankId, name: o.content.name })
+            ?.status === "flagged",
+      })),
     });
     return new NextResponse(html, {
       headers: {

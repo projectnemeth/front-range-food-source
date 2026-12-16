@@ -630,7 +630,7 @@ test("Previous No-Show filter finds saved check-ins and combines with name/phone
   const f = await client();
   assert.match(
     hostedHtml(false),
-    /<option value="noShow">Previous No-Show<\/option>/,
+    /<option value="noShow">No Show<\/option>/,
   );
   f.run(
     "serverRecords[0].previousNoShow=true;serverRecords[0].checkedInAt=new Date().toISOString();serverRecords[2].prepackedReason='noShow'",

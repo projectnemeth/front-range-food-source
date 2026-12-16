@@ -34,6 +34,8 @@ type Summary = {
     } | null;
     changedAfterPacking: boolean;
     missingFromLatestImport: boolean;
+    /** From the check-in app's No Show list. */
+    noShow?: "flagged" | "possible" | null;
   }[];
 };
 
@@ -218,6 +220,7 @@ export default function PackingManage() {
     summary?.orders.filter(
       (o) =>
         o.issues.length ||
+        o.noShow ||
         o.changedAfterPacking ||
         o.missingFromLatestImport ||
         (o.packed?.unticked.length ?? 0) > 0,
@@ -325,6 +328,18 @@ export default function PackingManage() {
                         <b>{o.name || "(no name)"}</b>{" "}
                         <span className={styles.muted}>{o.code}</span>
                         <ul>
+                          {o.noShow === "flagged" && (
+                            <li>
+                              <b>NO SHOW:</b> gets a pre-packed box, not this
+                              order. The sheet says so.
+                            </li>
+                          )}
+                          {o.noShow === "possible" && (
+                            <li>
+                              Possible No Show: confirm or set aside in pickup
+                              Manage → No Show list
+                            </li>
+                          )}
                           {o.missingFromLatestImport && (
                             <li>
                               No longer in the latest import: don’t pack unless

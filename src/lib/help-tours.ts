@@ -46,7 +46,7 @@ export const tours: Tour[] = [
         {
           target: "packing-progress",
           title: "3. Packing progress",
-          body: "How many families are packed, who packed them and how many boxes. Needs a look lists boxes finished with items left unticked, or orders that changed after packing. Mark packed on paper records a paper sheet from here if no iPad is handy.",
+          body: "How many families are packed, who packed them and how many boxes. Needs a look lists boxes finished with items left unticked, orders that changed after packing, and No Show families (they get a pre-packed box, so their order isn't packed; review possible ones in pickup Manage → No Show list). Mark packed on paper records a paper sheet from here if no iPad is handy.",
         },
         {
           title: "Practice pickups",
@@ -71,6 +71,10 @@ export const tours: Tour[] = [
           target: "pack-code",
           title: "Open a family",
           body: "Pick up the next sheet from the pile. Scan its QR code with the iPad camera, or type the code printed under it, and press Open.",
+        },
+        {
+          title: "NO SHOW",
+          body: "If a NO SHOW warning appears above the family's name (it's also printed on their sheet), don't pack the order: the family missed a pickup and gets a pre-packed box on Saturday instead. Ask the coordinator if you think that's wrong.",
         },
         {
           title: "Pack and tick",

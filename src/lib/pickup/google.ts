@@ -106,11 +106,20 @@ export async function tabs(): Promise<SourceTab[]> {
   );
 }
 export const quote = (title: string) => "'" + title.replace(/'/g, "''") + "'";
-export async function values(tab: string, range: string): Promise<unknown[][]> {
+export async function values(
+  tab: string,
+  range: string,
+  // UNFORMATTED returns dates as day numbers, so a date reads the same however it is shown.
+  render: "FORMATTED_VALUE" | "UNFORMATTED_VALUE" = "FORMATTED_VALUE",
+): Promise<unknown[][]> {
   const data = await sheets(
     "/values/" +
       encodeURIComponent(quote(tab) + "!" + range) +
-      "?valueRenderOption=FORMATTED_VALUE",
+      "?valueRenderOption=" +
+      render +
+      (render === "UNFORMATTED_VALUE"
+        ? "&dateTimeRenderOption=SERIAL_NUMBER"
+        : ""),
   );
   return data.values || [];
 }

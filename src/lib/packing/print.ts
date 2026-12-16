@@ -8,7 +8,8 @@ import type { PackingContent } from "./model";
 // only as a small backup list. B (paper): page 1 also has the dry goods as a tick-box
 // checklist, so a volunteer can pack with a pen instead; the QR code still works.
 export type Layout = "A" | "B";
-export type PrintOrder = { code: string; content: PackingContent };
+/** noShow: the family is on the No Show list, so they get a pre-packed box instead. */
+export type PrintOrder = { code: string; content: PackingContent; noShow?: boolean };
 
 const esc = (s: unknown) =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -56,13 +57,14 @@ const checks = (items: SheetItem[], cls: string, empty: string) =>
     : `<p class="none">${esc(empty)}</p>`;
 
 const NEWNOTE = `<div class="newnote"><b>NEW:</b> only the items this family asked for are listed. Pack everything on this sheet.</div>`;
+const NOSHOWNOTE = `<div class="noshow"><b>NO SHOW: do not pack this order.</b> This family missed a pickup and gets a pre-packed box on Saturday instead.</div>`;
 const PAPERNOTE = `<div class="newnote"><b>Pack on paper or on the iPad.</b> Paper: tick each item as it goes in, write the box count and your name, tape this page to the first box and put the boxes on the done table. iPad: scan the code.</div>`;
 // The arrival label printed at check-in (2" x 3" stock, fed 3" wide) is stuck on
 // page 1 on Saturday; the sheet marks its spot, with a little room to spare.
 function header(o: PrintOrder, date: string, qr: string, paper = false) {
   const c = o.content;
   const name = c.name || "(no name given)";
-  return `${paper ? PAPERNOTE : NEWNOTE}<header>
+  return `${o.noShow ? NOSHOWNOTE : paper ? PAPERNOTE : NEWNOTE}<header>
     <div class="name famname ${name.length > 22 ? "long" : ""}">${esc(name)}</div>
     <div class="hrow">
       <div class="who">
@@ -109,9 +111,9 @@ function paperDryBlock(c: PackingContent) {
     ${groups || `<p class="none">No dry goods requested: use one box for Saturday's items</p>`}
   </section>`;
 }
-function meatBlock(c: PackingContent, date: string, page: boolean) {
+function meatBlock(c: PackingContent, date: string, page: boolean, noShow = false) {
   const n = c.frozen.length;
-  return `<div class="meat ${page ? "meatpage" : ""}">
+  return `<div class="meat ${page ? "meatpage" : ""}">${noShow ? NOSHOWNOTE : ""}
     <div class="meathead">
       <div><div class="tag">MEAT &amp; FREEZER · ${n ? packN(n).toUpperCase() : "NOTHING TO PACK"}</div>
       <div class="name">${esc(c.name || "(no name given)")}</div>
@@ -144,6 +146,8 @@ header { border-bottom: 2px solid #111; padding-bottom: 0.08in; }
 .name { font-size: 24pt; font-weight: 800; line-height: 1.05; }
 .meta { font-size: 11pt; margin-top: 3pt; }
 .muted { color: #555; font-weight: 400; }
+.noshow { background: #111; color: #fff; border-radius: 4pt; padding: 6pt 10pt; font-size: 13pt; margin-bottom: 8pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.noshow b { font-size: 17pt; display: block; letter-spacing: 0.5pt; }
 .newnote { border: 2px solid #111; border-radius: 4pt; padding: 3pt 8pt; font-size: 10.5pt; margin-bottom: 8pt; }
 .qr { width: 1.05in; text-align: center; font-size: 8pt; line-height: 1.2; flex: none; }
 .qr svg { width: 1.05in; height: 1.05in; display: block; margin-bottom: 3pt; }
@@ -213,7 +217,7 @@ export async function renderSheets(options: {
     const paper = options.layout === "B";
     pages.push(`<div ${attrs}>${header(o, date, qr, paper)}${paper ? paperDryBlock(c) + freshBlock(c) : freshBlock(c) + dryBlock(c)}
         ${paper ? "" : `<p class="hand" style="font-size:10pt">Tape this page to the first box. The meat page is behind it.</p>`}${foot(o, "page 1 of 2: tape to box")}</div>`);
-    pages.push(`<div ${attrs}>${meatBlock(c, date, true)}${foot(o, "page 2 of 2: meat team")}</div>`);
+    pages.push(`<div ${attrs}>${meatBlock(c, date, true, o.noShow)}${foot(o, "page 2 of 2: meat team")}</div>`);
   }
   const paper =
     options.layout === "B"

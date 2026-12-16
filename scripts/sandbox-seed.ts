@@ -12,6 +12,7 @@ import { adminAuth, adminDb } from "../src/lib/firebase-admin";
 import { denverInstant, suggestedPickup } from "../src/lib/dates";
 import { buildOrderSheets } from "../src/lib/fulfillment/order-sheet";
 import headers from "../src/lib/fulfillment/form-response-headers.json";
+import { NoShowStore } from "../src/lib/pickup/no-show";
 import { PackingStore } from "../src/lib/packing/store";
 import { dryItemKeys } from "../src/lib/packing/model";
 import { key, normalize } from "../src/lib/pickup/model";
@@ -150,6 +151,17 @@ async function seedCheckIn(date: string) {
       ...normalize({ name: f.name, phone: f.phone.replace(/(\d{3})(\d{3})(\d{4})/, "($1) $2-$3"), householdSize: f.familySize.total }),
     });
   }
+  // The No Show list: one same name (flagged), one same phone and one typo (possible).
+  const [same, phone, typo] = [families[10], families[4], families[7]]; // all three ordered
+  await new NoShowStore(adminDb).add(
+    [
+      { name: same.name, phoneSearch: "", missed: previousDistributions(date, 1)[0] },
+      { name: "Pat Spouse", phoneSearch: phone.phone, missed: previousDistributions(date, 1)[0] },
+      { name: typo.name.slice(0, -1), phoneSearch: "", missed: previousDistributions(date, 1)[0] },
+      { name: "Moved Away", phoneSearch: "", missed: null },
+    ],
+    { by: ADMIN_EMAIL, source: "list", practice: false },
+  );
   // No Google Sheet behind the sandbox: keep the attendance export switched off.
   await adminDb.doc("pickupSync/attendance").set({ enabled: false });
 }

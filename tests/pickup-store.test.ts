@@ -13,6 +13,7 @@ import { doc, getDoc, setDoc } from "firebase/firestore";
 import { NextRequest } from "next/server";
 import { adminDb, adminAuth } from "../src/lib/firebase-admin";
 import { PickupStore, printerHealth } from "../src/lib/pickup/store";
+import { NoShowStore } from "../src/lib/pickup/no-show";
 import { key, normalize, type Registration } from "../src/lib/pickup/model";
 import {
   createPairing,
@@ -1546,3 +1547,217 @@ test("the setup check reports when the packing Mac last checked in", () =>
     assert.equal(health.ok, false);
     assert.match(health.detail, /has not checked in for 5 minutes/);
   }));
+
+const hexOf = (text: string) =>
+  Array.from(Buffer.from(text, "utf8"))
+    .map((b) => "_" + b.toString(16).padStart(2, "0").toUpperCase())
+    .join("");
+const noShows = new NoShowStore(adminDb);
+
+test("a No Show on the list checks in as one, prints a NO SHOW label and leaves the list", async () => {
+  await adminDb.doc(`pickupEvents/${key("sheet-12")}`).update({ pickupDate: "2026-12-19" });
+  await noShows.addPasted({ text: "test household, 12/5/2026\nSecond Housold, 12/5/2026\nLater Person, 12/19/2026" }, "coordinator");
+  const [listed] = await store.list("sheet-12");
+  assert.equal(listed.noShow?.status, "flagged");
+  // The iPad sent no reason (a stale list): the server still makes it a No Show.
+  const result = await store.action(action(), "device:1");
+  assert.ok(result.checkedInAt);
+  const r = (await store.reg(registration.id).get()).data() as Registration;
+  assert.equal(r.prepackedReason, "noShow");
+  assert.equal(r.previousNoShow, true);
+  const job = (await adminDb.collection("pickupJobs").get()).docs[0].data();
+  assert.ok(job.zpl.includes(hexOf("NO SHOW - PRE-PACKED BOX")));
+  // Used up: the next pickup no longer flags them. The others are still listed;
+  // "Later Person" missed this very pickup, so it does not apply to it.
+  const left = await noShows.active();
+  assert.deepEqual(left.map((e) => e.name).sort(), ["Later Person", "Second Housold"]);
+  const used = (await adminDb.collection("noShowList").where("active", "==", false).get()).docs[0].data();
+  assert.equal(used.usedFor.registrationId, registration.id);
+});
+
+test("Friday review: flag by hand, confirm or dismiss a possible match, record who didn't come", async () => {
+  await noShows.addPasted({ text: "Tess Household" }, "coordinator");
+  let [r] = await store.list("sheet-12");
+  assert.equal(r.noShow?.status, "possible");
+  const entryId = r.noShow!.possible[0].id;
+  await store.dismissNoShow({ id: r.id, revision: r.revision, entryId }, "coordinator");
+  [r] = await store.list("sheet-12");
+  assert.equal(r.noShow, null);
+  // An iPad still holding the old revision must refresh before checking in.
+  await assert.rejects(store.action(action(), "device:1"), /changed/);
+  await store.flagNoShow({ id: r.id, revision: r.revision, note: "spouse of a No Show" }, "coordinator");
+  [r] = await store.list("sheet-12");
+  assert.equal(r.noShow?.status, "flagged");
+  assert.equal(r.noShow?.flag?.note, "spouse of a No Show");
+  // Re-importing the sheet keeps the decision.
+  googleRows = [];
+  await store.importSource().catch(() => undefined);
+  const kept = (await store.reg(registration.id).get()).data() as Registration;
+  assert.equal(kept.noShowFlag?.note, "spouse of a No Show");
+  await store.clearNoShow({ id: r.id, revision: kept.revision }, "coordinator");
+  [r] = await store.list("sheet-12");
+  assert.equal(r.noShow, null);
+  // After the pickup: families still expected go on the list with the pickup date.
+  await adminDb.doc(`pickupEvents/${key("sheet-12")}`).update({ pickupDate: "2026-12-19" });
+  const recorded = await store.recordNoShows({ eventId: "sheet-12", ids: [registration.id] }, "coordinator");
+  assert.equal(recorded.added, 1);
+  const entry = (await noShows.active()).find((e) => e.name === "Test Household");
+  assert.deepEqual(entry?.missed, ["2026-12-19"]);
+  assert.equal(entry?.source, "pickup");
+  assert.equal((await adminDb.collection("pickupAudit").where("type", "==", "no-show").get()).size, 3);
+});
+
+test("packing sees a No Show through the family's ID#, or by name when not on the check-in list", async () => {
+  await adminDb.doc(`pickupEvents/${key("sheet-12")}`).update({ pickupDate: "2026-12-19" });
+  await noShows.addPasted({ text: "Test Household, 12/5/2026\nNot Checking In, 12/5/2026" }, "coordinator");
+  const lookup = await store.noShowLookup("2026-12-19");
+  assert.equal(lookup({ foodBankId: "R1", name: "Different Spelling" })?.status, "flagged");
+  assert.equal(lookup({ foodBankId: "R9", name: "not checking in" })?.status, "flagged");
+  assert.equal(lookup({ foodBankId: "R9", name: "Someone Else" }), null);
+  // Practice entries never touch a real pickup.
+  await adminDb.doc("noShowList/practice-x").set({
+    id: "practice-x", name: "Someone Else", nameKey: "someone else", phoneSearch: "",
+    missed: [], active: true, source: "list", addedAt: "", addedBy: "", practice: true,
+  });
+  assert.equal((await store.noShowLookup("2026-12-19"))({ name: "Someone Else" }), null);
+});
+
+test("a name pasted twice becomes one entry with both dates", async () => {
+  const result = await noShows.addPasted(
+    { text: "# from the sheet\nAmy Poe, 11/21/2026\namy  poe, 12/5/2026" },
+    "coordinator",
+  );
+  assert.deepEqual(result, { added: 1, updated: 0, unchanged: 0 });
+  const [e] = await noShows.active();
+  assert.equal(e.name, "Amy Poe");
+  assert.deepEqual(e.missed, ["2026-11-21", "2026-12-05"]);
+  assert.equal(e.active, true);
+});
+
+// A fake No Show List tab, on top of the fake workbook the other tests use.
+function fakeNoShowTab() {
+  const tab: { grid: unknown[][] | null; calls: string[] } = { grid: null, calls: [] };
+  const base = globalThis.fetch;
+  const col = (c: string) => c.charCodeAt(0) - 65;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input),
+      body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    const mine =
+      url.includes("No%20Show%20List") ||
+      body?.requests?.some((r: { addSheet?: { properties: { title: string } } }) =>
+        r.addSheet?.properties.title === "No Show List") ||
+      body?.requests?.some((r: { repeatCell?: { range: { sheetId: number } } }) => r.repeatCell?.range.sheetId === 500) ||
+      body?.data?.some((d: { range: string }) => d.range.startsWith("'No Show List'"));
+    if (url.includes("?fields=")) {
+      const listed = await (await base(input, init)).json();
+      if (tab.grid)
+        listed.sheets.push({
+          properties: { sheetId: 500, title: "No Show List", gridProperties: { rowCount: 1000, columnCount: 7 } },
+        });
+      return Response.json(listed);
+    }
+    if (!mine) return base(input, init);
+    tab.calls.push((init?.method || "GET") + " " + decodeURIComponent(url.split("/spreadsheets/source")[1]));
+    if (url.endsWith(":batchUpdate") && !url.includes("/values")) {
+      if (body.requests[0].addSheet) {
+        tab.grid = [];
+        return Response.json({ replies: [{ addSheet: { properties: { sheetId: 500 } } }] });
+      }
+      return Response.json({ replies: [] });
+    }
+    const grid = tab.grid!;
+    if (url.includes("/values:batchUpdate")) {
+      for (const d of body.data) {
+        const [, c, r] = /!([A-Z])(\d+)$/.exec(d.range)!;
+        (grid[Number(r) - 1] ||= [])[col(c)] = d.values[0][0];
+      }
+      return Response.json({});
+    }
+    if (url.includes(":append")) {
+      grid.push(...body.values);
+      return Response.json({});
+    }
+    if (init?.method === "PUT") {
+      grid[0] = body.values[0];
+      return Response.json({});
+    }
+    const range = decodeURIComponent(url).split("!")[1].split("?")[0];
+    return Response.json({
+      values: range.startsWith("A1:A") ? grid.map((r) => [r?.[0] ?? ""]) : grid,
+    });
+  };
+  return tab;
+}
+
+function ready<T extends { missing: boolean }>(p: T) {
+  assert.equal(p.missing, false);
+  return p as Extract<T, { added: string[] }>;
+}
+test("the No Show List tab: refresh with preview, Row IDs, Box given at check-in, new rows after a pickup", async () => {
+  const { NoShowSheet } = await import("../src/lib/pickup/no-show-sheet");
+  const sheet = new NoShowSheet(adminDb),
+    tab = fakeNoShowTab();
+  await adminDb.doc(`pickupEvents/${key("sheet-12")}`).update({ pickupDate: "2026-12-19" });
+  assert.equal((await sheet.refresh(false, "coordinator")).missing, true);
+  assert.equal(tab.grid, null, "a preview writes nothing");
+  await sheet.refresh(true, "coordinator");
+  assert.deepEqual(tab.grid![0], ["Row ID", "Date missed", "Name", "ID#", "Phone", "Box given", "Note"]);
+  // People type rows: the family by another name with its ID#, someone else, a bad row.
+  tab.grid!.push(
+    ["", 46361, "Spouse Of Test", "R1", "", "", "registered under spouse"],
+    ["", "12/5/2026", "Second Household"],
+    ["", "12/40", "Bad Date Row"],
+  );
+  const preview = ready(await sheet.refresh(false, "coordinator"));
+  assert.deepEqual(
+    [preview.added, preview.problems],
+    [["Spouse Of Test", "Second Household"], ["Row 4: “12/40” is not a date."]],
+  );
+  assert.equal(tab.grid![1][0], "", "a preview assigns no Row IDs");
+  await sheet.refresh(true, "coordinator");
+  const spouseId = String(tab.grid![1][0]);
+  assert.match(spouseId, /^ns-[0-9a-f]{10}$/);
+  assert.equal(tab.grid![3][0], "", "an unreadable row is left alone");
+  // The ID# flags the registration although the name differs.
+  const [listed] = await store.list("sheet-12");
+  assert.equal(listed.noShow?.status, "flagged");
+  assert.equal(listed.noShow?.entries[0].why, "same ID#");
+  await store.action(action(), "device:1");
+  const used = (await adminDb.doc(`noShowList/${spouseId}`).get()).data()!;
+  assert.equal(used.active, false);
+  assert.equal(used.sheetPending, true);
+  assert.equal(await sheet.sync(), "synced");
+  assert.match(String(tab.grid![1][5]), /^\d{1,2}\/\d{1,2}\/\d{4}$/, "Box given filled in");
+  assert.equal((await adminDb.doc(`noShowList/${spouseId}`).get()).data()!.sheetPending, false);
+  assert.equal(await sheet.sync(), "not pending");
+  // Someone sorts the tab: Box given still lands on the right row next time.
+  tab.grid = [tab.grid![0], tab.grid![3], tab.grid![2], tab.grid![1]];
+  const second = String(tab.grid[2][0]);
+  await new NoShowStore(adminDb).remove(second, "coordinator");
+  await sheet.sync();
+  assert.match(String(tab.grid[2][5]), /^Taken off /);
+  assert.equal(tab.grid[1][5], undefined);
+  // After the pickup: a family that did not come becomes a new row, once.
+  await adminDb.doc(`pickupRegistrations/${key("sheet:source:12:R2")}`).set({
+    ...registration,
+    id: "sheet:source:12:R2",
+    externalId: "R2",
+    ...normalize({ name: "Third Household", phone: "303-555-0199", householdSize: 2 }),
+  });
+  const ids = ["sheet:source:12:R2"];
+  assert.equal((await store.recordNoShows({ eventId: "sheet-12", ids }, "coordinator")).added, 1);
+  assert.equal((await store.recordNoShows({ eventId: "sheet-12", ids }, "coordinator")).added, 0);
+  await sheet.sync();
+  const row = tab.grid.at(-1)!;
+  assert.deepEqual(row.slice(1), ["12/19/2026", "Third Household", "R2", "'3035550199", "", ""]);
+  // Deleting a row in the tab takes the family off at the next refresh.
+  tab.grid = tab.grid.filter((r) => r !== row);
+  const after = ready(await sheet.refresh(true, "coordinator"));
+  assert.deepEqual(after.removed, ["Third Household"]);
+  assert.equal(after.active, 0);
+  // Setup never offers the tab as a pickup.
+  await assert.rejects(
+    store.configureEvent({ sourceSheetId: 500, label: "No Show", configVersion: "0" }),
+    /Choose a source pickup tab/,
+  );
+});

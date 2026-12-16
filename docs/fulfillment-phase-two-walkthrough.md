@@ -107,7 +107,7 @@ Notes from walking through the food bank's real process, started December 8, 202
 | 1 | Arrival label shows perishable/meat items | **No.** Keep the arrival label and the Saturday flow as they are. |
 | 2 | Meat ticket printed at the meat station on check-in | **Not now.** Maybe a future version. |
 | 3 | A much better printed order form, replacing the 4–5 pages per family | **Yes: top priority.** |
-| 4 | Track the no-show list in the app | **Yes.** |
+| 4 | Track the no-show list in the app | **Yes.** Built December 2026: the list is the No Show List tab in the registration workbook, and the app flags those families at check-in and on the packing sheets. See [No Show list](no-show.md). |
 | 5 | Totals of what families asked for, to help rationing | **Yes.** |
 | 6 | Digital dry prepacking: Thursday/Friday shoppers work from a tablet or phone instead of printed pages | **Yes (revised later on December 8).** Continue the Phase Two digital packing plan for the non-perishable, midweek packing. |
 

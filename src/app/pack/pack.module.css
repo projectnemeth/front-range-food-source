@@ -308,3 +308,14 @@
   border-color: var(--alert, #a2321f);
   color: #fff;
 }
+.noShow {
+  background: #8a1c1c;
+  color: white;
+  border-radius: 10px;
+  padding: 12px 16px;
+  line-height: 1.4;
+}
+.noShow b {
+  display: block;
+  font-size: 1.3em;
+}

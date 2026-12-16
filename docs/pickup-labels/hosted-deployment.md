@@ -37,6 +37,10 @@ Attendance is a retryable mirror, not the authoritative record. Firestore saves 
 
 The report includes event ID/name, source ID/tab, name/phone/household size, Expected/Arrived, UTC arrival time, previous-no-show flag, pre-packed reason, car details and source-review flag. Expected after pickup means no recorded arrival; automatic event closure/absence finalization is not implemented. Do not interpret a failed label as a no-show. Reports do not reconstruct attendance that was never recorded.
 
+## No Show List tab
+
+The workbook also holds the **No Show List** tab, the master No Show list ([details](../no-show.md)). Setup never offers it as a pickup tab. Coordinators read it with Manage → No Show list → Refresh (preview, then Apply). The app writes back only new rows at the bottom and single Box given cells, found by Row ID, from the same background requests and worker as the attendance export (`pickupSync/noShowSheet` keeps its state and back-off). Practice pickups never write to it.
+
 ## Current limits and cutover requirements
 
 - Import explicitly enabled pickup tabs with the verified five-field mapping and known blank Date-header fallback. Source grid limit: 2,500 rows/100 columns per tab; 1,500 households across enabled events. Lists cap 1,500 households and 3,000 jobs per event; export caps 10,000 retained records. Imports are idempotent per registration; a timeout can leave a partial import and must be retried/reviewed before opening pickup. Do not run an import during a live pickup if its source is being reorganized.

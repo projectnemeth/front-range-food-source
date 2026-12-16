@@ -6,10 +6,12 @@ import { pickupFailure } from "@/lib/pickup/api";
 import { buildOrderSheets } from "@/lib/fulfillment/order-sheet";
 import { codeSchema, dateSchema, finishSchema, paperSchema, startSchema } from "@/lib/packing/model";
 import { PackingError, PackingStore } from "@/lib/packing/store";
+import { PickupStore } from "@/lib/pickup/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const store = new PackingStore(adminDb);
+const pickups = new PickupStore(adminDb);
 const headers = { "Cache-Control": "private, no-store" };
 
 // Packing uses the pickup station's paired iPads and coordinator sign-in.
@@ -54,10 +56,23 @@ export async function GET(request: NextRequest) {
     const params = request.nextUrl.searchParams;
     if (params.get("view") === "summary") {
       await coordinator(request);
-      return NextResponse.json(await store.summary(dateSchema.parse(params.get("date"))), { headers });
+      const date = dateSchema.parse(params.get("date"));
+      const [summary, noShow] = await Promise.all([store.summary(date), pickups.noShowLookup(date)]);
+      return NextResponse.json(
+        {
+          ...summary,
+          orders: summary.orders.map((o) => ({
+            ...o,
+            noShow: noShow({ foodBankId: o.foodBankId, name: o.name })?.status ?? null,
+          })),
+        },
+        { headers },
+      );
     }
     const who = await actor(request);
-    const response = NextResponse.json(await store.forTablet(codeSchema.parse(params.get("code"))), { headers });
+    const order = await store.forTablet(codeSchema.parse(params.get("code")));
+    const noShow = (await pickups.noShowLookup(order.pickupDate))(order)?.status === "flagged";
+    const response = NextResponse.json({ ...order, noShow }, { headers });
     renewCookie(response, who);
     return response;
   } catch (error) {

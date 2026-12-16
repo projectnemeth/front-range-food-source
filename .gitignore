@@ -48,4 +48,5 @@ next-env.d.ts
 /playwright-report/
 *-debug.log
 /.practice-logins.txt
+/.practice-logins.emulator.txt
 /practice-key.json
