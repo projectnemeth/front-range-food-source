@@ -79,6 +79,8 @@ export const messages = {
     noBatch: "No pickup configured",
     undatedBatch:
       "The current pickup has no pickup date (it probably came from the old system). Ordering stays closed and the buttons below won't work until you create a pickup batch below.",
+    undatedScheduled:
+      "The current pickup has no pickup date (it probably came from the old system), so ordering is closed for now. The scheduled pickup below takes over when its ordering window opens.",
     scheduleLine: "Ordering window",
     noSchedule:
       "This pickup has no schedule. \"Follow Schedule\" keeps ordering closed; use Open or Close.",
@@ -173,6 +175,8 @@ export const messages = {
     noBatch: "Sin recogida configurada",
     undatedBatch:
       "La recogida actual no tiene fecha (probablemente viene del sistema anterior). Los pedidos siguen cerrados y los botones de abajo no funcionarán hasta que cree una recogida abajo.",
+    undatedScheduled:
+      "La recogida actual no tiene fecha (probablemente viene del sistema anterior), así que los pedidos están cerrados por ahora. La recogida programada abajo la reemplaza cuando se abra su periodo de pedidos.",
     scheduleLine: "Periodo de pedidos",
     noSchedule:
       "Esta recogida no tiene horario. \"Seguir Horario\" mantiene los pedidos cerrados; use Abrir o Cerrar.",
@@ -263,6 +267,8 @@ export const messages = {
     noBatch: "Выдача не настроена",
     undatedBatch:
       "У текущей выдачи нет даты (скорее всего, она из старой системы). Заявки закрыты, и кнопки ниже не сработают, пока вы не создадите выдачу ниже.",
+    undatedScheduled:
+      "У текущей выдачи нет даты (скорее всего, она из старой системы), поэтому заявки пока закрыты. Запланированная выдача ниже начнёт работать, когда откроется её приём заявок.",
     scheduleLine: "Приём заявок",
     noSchedule:
       "У этой выдачи нет расписания. «По расписанию» оставляет заявки закрытыми; используйте «Открыть» или «Закрыть».",

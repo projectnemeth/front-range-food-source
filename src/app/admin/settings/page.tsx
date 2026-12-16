@@ -151,11 +151,18 @@ export default function AdminSettings() {
                 ? formatPickupDate(settings.activeBatch.pickupDate, language)
                 : t("fix.noBatch")}
             </h2>
-            {settings.activeBatch && !usable && (
-              <p className="notice notice-error mb-md" role="alert">
-                {t("fix.undatedBatch")}
-              </p>
-            )}
+            {settings.activeBatch &&
+              !usable &&
+              (settings.pendingBatch ? (
+                // A pickup is already scheduled: nothing left to fix.
+                <p className="notice notice-info mb-md" role="status">
+                  {t("fix.undatedScheduled")}
+                </p>
+              ) : (
+                <p className="notice notice-error mb-md" role="alert">
+                  {t("fix.undatedBatch")}
+                </p>
+              ))}
             {usable && (
               <p
                 className={`notice mb-md ${settings.open ? "" : "notice-info"}`}

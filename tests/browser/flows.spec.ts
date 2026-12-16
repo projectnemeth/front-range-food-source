@@ -307,7 +307,11 @@ test("an undated legacy pickup is explained, and creating the suggested pickup o
     fullPage: true,
   });
   await page.getByRole("button", { name: "Create pickup batch" }).click();
-  await expect(page.getByText("has no pickup date")).toBeHidden();
+  // The red "create a pickup" alert goes. If ordering opens later, the old pickup
+  // stays current until then and a calm note says the new one will take over.
+  await expect(
+    page.getByRole("alert").filter({ hasText: "has no pickup date" }),
+  ).toBeHidden();
   const opened = Date.parse(denverInstant(next.open)) <= Date.now();
   await expect(
     opened
@@ -318,6 +322,8 @@ test("an undated legacy pickup is explained, and creating the suggested pickup o
     await expect(
       page.getByRole("button", { name: "Return to Schedule" }),
     ).toBeEnabled();
+  else
+    await expect(page.getByText("takes over when its ordering window opens")).toBeVisible();
 
   // Help tour from the footer walks through this page and can switch topics.
   await page.getByRole("button", { name: "Help me" }).click();
