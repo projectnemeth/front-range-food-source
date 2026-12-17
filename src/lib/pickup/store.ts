@@ -65,7 +65,7 @@ export const actionSchema = z
   })
   .strict();
 export type Action = z.infer<typeof actionSchema>;
-/** How labels reach the printer: PrintNode (default) or our own print bridge on the packing Mac. */
+/** How labels reach the printer: PrintNode (default) or our own print bridge on the packing computer. */
 export function printProvider(): "printnode" | "bridge" {
   return process.env.PICKUP_PRINT_PROVIDER?.trim() === "bridge"
     ? "bridge"
@@ -117,7 +117,7 @@ export async function printNodeRejection(response: Response) {
 }
 /**
  * Asks PrintNode whether the configured key works and the printer is online, or, with the
- * print bridge, when the packing Mac last checked in and what the printer said.
+ * print bridge, when the packing computer last checked in and what the printer said.
  */
 export async function printerHealth(db?: Firestore): Promise<{
   ok: boolean;
@@ -617,7 +617,7 @@ export class PickupStore {
         return null;
       }
       if (bridge) {
-        // Queued for the packing Mac to collect; it prints and reports back.
+        // Queued for the packing computer to collect; it prints and reports back.
         const stamp = now();
         tx.update(ref, {
           status: "Submitted",

@@ -25,7 +25,7 @@ A paired device receives an opaque Secure/HttpOnly/SameSite=Strict cookie in pro
 9. Open Attendance history controls. Sync now verifies permissions and writes a first report. Enable scheduled sync marks it enabled in Firestore; the worker schedule below is also required. If the retired Apps Script beta was ever deployed, delete or disable its scheduled attendance trigger so only this app writes FRFS Attendance.
 10. Perform a one-household fictional physical print test through the existing awake Mac/PrintNode/ZD421 before real pickup. Submitted/done does not prove physical output.
 
-Labels can go through our own print bridge on the packing Mac instead of PrintNode (`PICKUP_PRINT_PROVIDER=bridge`). See [print-bridge-plan.md](print-bridge-plan.md).
+Labels can go through our own print bridge on the packing computer (Mac or Windows PC) instead of PrintNode (`PICKUP_PRINT_PROVIDER=bridge`). See [print-bridge-plan.md](print-bridge-plan.md).
 
 ## Background worker and attendance export
 

@@ -6,7 +6,7 @@ import { pickupFailure } from "@/lib/pickup/api";
 import { PickupError } from "@/lib/pickup/model";
 export const runtime = "nodejs";
 export const maxDuration = 60;
-/** The packing Mac's print bridge collects labels and reports results here. */
+/** The packing computer's print bridge collects labels and reports results here. */
 export async function POST(request: Request) {
   try {
     enabled();

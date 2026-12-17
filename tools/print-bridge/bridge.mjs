@@ -1,26 +1,149 @@
 #!/usr/bin/env node
-// FRFS print bridge: runs on the packing Mac in place of PrintNode.
+// FRFS print bridge: runs on the packing computer (Mac or Windows) in place of PrintNode.
 //
 // It asks the hosted pickup app for labels over HTTPS (outbound only, so no router or
 // firewall changes), checks the Zebra is ready, sends the ZPL to the printer on port 9100
 // and reports what happened. It never resends a label on its own: anything uncertain is
 // reported as "unknown" so staff check the printer and reprint on purpose.
 //
-// No dependencies beyond Node 20+. Configuration is a JSON file:
+// No dependencies beyond Node 20+. On Windows it ships with the official node.exe
+// (tools/print-bridge/windows). Configuration is a JSON file:
 //   { "appUrl": "https://…", "secret": "…", "printerHost": "10.0.0.5", "printerPort": 9100 }
 // Household names are never logged.
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { readFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { spawn } from "node:child_process";
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+} from "node:fs";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const VERSION = "print-bridge-2026-12-07.1";
+export const VERSION = "print-bridge-2026-12-17.2";
 const HEARTBEAT_MS = 30000;
 const IDLE_MS = 60000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const log = (...parts) => console.log(new Date().toISOString(), ...parts);
+let logFile = null;
+const log = (...parts) => {
+  const line = [new Date().toISOString(), ...parts].join(" ");
+  if (!logFile) return console.log(line);
+  try {
+    appendFileSync(logFile, line + "\r\n");
+  } catch {
+    console.log(line);
+  }
+};
+
+/** Sends log lines to a file, starting a fresh one when the old one passes 5 MB. */
+export function logToFile(file) {
+  mkdirSync(path.dirname(file), { recursive: true });
+  try {
+    if (statSync(file).size > 5 * 1024 * 1024) renameSync(file, file + ".old");
+  } catch {}
+  logFile = file;
+}
+
+/** Where the settings live when no --config is given. */
+export function defaultConfigPath(
+  platform = process.platform,
+  env = process.env,
+) {
+  if (platform === "win32")
+    return path.win32.join(
+      env.ProgramData || "C:\\ProgramData",
+      "frfs-print-bridge",
+      "config.json",
+    );
+  return path.join(
+    os.homedir(),
+    "Library/Application Support/frfs-print-bridge/config.json",
+  );
+}
+
+/** Why a call failed, including the network cause `fetch` hides in `cause`. */
+export function describeError(e) {
+  const cause = e?.cause?.code || e?.cause?.message;
+  return cause && cause !== e.message
+    ? `${e.message} (${cause})`
+    : String(e?.message);
+}
+
+/**
+ * Windows has no `caffeinate`: keep-awake.ps1, beside this file, asks Windows not to
+ * sleep and waits on the bridge's stdin pipe, so it ends when that pipe closes or the
+ * bridge exits. The display may still turn off; only sleep is blocked.
+ */
+export function keepWindowsAwake(
+  spawnImpl = spawn,
+  script = path.join(
+    path.dirname(fileURLToPath(import.meta.url)),
+    "keep-awake.ps1",
+  ),
+) {
+  try {
+    const child = spawnImpl(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        script,
+      ],
+      { stdio: ["pipe", "ignore", "ignore"], windowsHide: true },
+    );
+    child.stdin?.on("error", () => {});
+    child.on("error", (e) => log("could not keep the PC awake:", e.message));
+    child.on("exit", (code) => {
+      if (code) log(`could not keep the PC awake (PowerShell exited ${code}).`);
+    });
+    return child;
+  } catch (e) {
+    log("could not keep the PC awake:", e.message);
+    return null;
+  }
+}
+
+/**
+ * Holds off sleep only while a pickup event is open, so the PC can sleep normally on
+ * other days. If the keep-awake stops during a pickup it is started again, at most once
+ * every 5 minutes, so a failing one doesn't fill the log.
+ */
+export function awakeSwitch(
+  start = keepWindowsAwake,
+  nowMs = () => Date.now(),
+) {
+  let child = null,
+    startedAt = 0,
+    dead = false;
+  const RETRY_MS = 5 * 60000;
+  return {
+    on() {
+      if (child && !dead) return;
+      if (child && nowMs() - startedAt < RETRY_MS) return;
+      startedAt = nowMs();
+      dead = false;
+      child = start() || null;
+      if (!child) {
+        child = {};
+        dead = true;
+      } else child.on?.("exit", () => (dead = true));
+    },
+    off() {
+      // Closing its input lets the script end; killing it makes sure the request is gone.
+      child?.stdin?.end?.();
+      if (!dead) child?.kill?.();
+      child = null;
+      dead = false;
+    },
+  };
+}
 
 /**
  * Reads a Zebra `~HS` host status reply: three STX…ETX strings of comma-separated flags.
@@ -186,7 +309,7 @@ export async function printJob(
   if (nowMs() > Date.parse(job.notAfter))
     return {
       outcome: "failed",
-      reason: "The packing Mac collected this label too late to print it.",
+      reason: "The packing computer collected this label too late to print it.",
     };
   return withPrinter(async () => {
     const status = await queryStatus(config);
@@ -196,7 +319,8 @@ export async function printJob(
 }
 
 export function loadConfig(file) {
-  const config = JSON.parse(readFileSync(file, "utf8"));
+  // Windows editors often save JSON with a byte-order mark; JSON.parse rejects it.
+  const config = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
   const url = new URL(config.appUrl);
   if (
     url.protocol !== "https:" &&
@@ -255,6 +379,7 @@ export async function run(config) {
   const call = client(config);
   const withPrinter = printerLock();
   const host = os.hostname().replace(/\.local$/, "");
+  const awake = process.platform === "win32" ? awakeSwitch() : null;
   log(
     `${VERSION} starting: app ${config.appUrl}, printer ${config.printerHost}:${config.printerPort}`,
   );
@@ -264,7 +389,7 @@ export async function run(config) {
     try {
       await call({ op: "heartbeat", version: VERSION, host, printer }, 15000);
     } catch (e) {
-      log("heartbeat failed:", e.message);
+      log("heartbeat failed:", describeError(e));
     }
   };
   await beat();
@@ -277,13 +402,15 @@ export async function run(config) {
       answer = await call({ op: "claim", waitMs: 20000 });
       backoff = 5000;
     } catch (e) {
-      log("could not reach the app:", e.message);
+      log("could not reach the app:", describeError(e));
       if (e.status === 401)
         log("the secret does not match PICKUP_BRIDGE_SECRET in Vercel.");
       await sleep(backoff);
       backoff = Math.min(backoff * 2, 60000);
       continue;
     }
+    if (answer.idle) awake?.off();
+    else awake?.on();
     if (answer.job) {
       const job = answer.job;
       const result = await printJob(job, config, withPrinter);
@@ -297,27 +424,68 @@ export async function run(config) {
   }
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(process.argv[1]).href
-) {
-  const flag = process.argv.indexOf("--config");
-  const file =
-    flag > 0
-      ? process.argv[flag + 1]
-      : process.env.FRFS_BRIDGE_CONFIG ||
-        path.join(
-          os.homedir(),
-          "Library/Application Support/frfs-print-bridge/config.json",
-        );
-  if (process.argv.includes("--check")) {
-    // Setup aid: show what the printer says without contacting the app.
-    const config = loadConfig(file);
-    console.log((await queryStatus(config)).detail);
-  } else {
-    run(loadConfig(file)).catch((e) => {
-      log("stopped:", e.message);
-      process.exit(1);
-    });
+/**
+ * Setup aid: checks the settings, the printer, and that the app accepts the secret.
+ * Exit codes: 0 all good, 1 settings unreadable, 2 printer not ready, 3 app or secret.
+ */
+export async function check(file, fetchImpl = fetch, print = console.log) {
+  let config;
+  try {
+    config = loadConfig(file);
+  } catch (e) {
+    print(`The settings in ${file} can't be used: ${e.message}`);
+    return 1;
   }
+  const printer = await queryStatus(config);
+  print(printer.detail);
+  try {
+    await client(config, fetchImpl)(
+      {
+        op: "heartbeat",
+        // Marked, so a setup check is easy to tell apart from the running bridge.
+        version: VERSION + "-check",
+        host: os.hostname().replace(/\.local$/, ""),
+        printer,
+      },
+      15000,
+    );
+    print(`The app at ${config.appUrl} accepted the bridge secret.`);
+  } catch (e) {
+    print(
+      e.status === 401
+        ? "The app rejected the bridge secret: it does not match PICKUP_BRIDGE_SECRET in Vercel."
+        : `Couldn't reach the app at ${config.appUrl}: ${describeError(e)}`,
+    );
+    return 3;
+  }
+  return printer.ok ? 0 : 2;
 }
+
+/** Command line: [--config file] [--log file] [--check]. */
+export async function main(args = process.argv.slice(2)) {
+  const value = (name) => {
+    const i = args.indexOf(name);
+    return i >= 0 ? args[i + 1] : undefined;
+  };
+  const file =
+    value("--config") || process.env.FRFS_BRIDGE_CONFIG || defaultConfigPath();
+  if (args.includes("--check")) return check(file);
+  if (value("--log")) logToFile(value("--log"));
+  // Under Task Scheduler there is no console: make sure a crash reaches the log file.
+  const crashed = (e) => {
+    log("crashed:", e?.stack || String(e));
+    process.exit(1);
+  };
+  process.on("uncaughtException", crashed);
+  process.on("unhandledRejection", crashed);
+  try {
+    await run(loadConfig(file));
+  } catch (e) {
+    log("stopped:", e.message);
+    return 1;
+  }
+  return 0;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+  main().then((code) => code && process.exit(code));

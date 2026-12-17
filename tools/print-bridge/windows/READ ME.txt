@@ -1,0 +1,38 @@
+FRFS Print Bridge for Windows
+=============================
+
+The print bridge sends pickup labels from the FRFS app to the Zebra label printer.
+Nothing else needs to be installed: this folder brings its own copy of Node.js
+(node.exe, the official signed version from nodejs.org).
+
+Before you start
+- This PC must be on the same network as the Zebra label printer.
+- You need the printer's IP address and the bridge secret (from whoever set up the app).
+- You need to be able to approve administrator prompts on this PC.
+
+Install
+1. Unzip this whole folder onto this PC, for example into Downloads (right-click the
+   zip, Extract All). Don't run it from inside the zip or from a network drive.
+2. Double-click Setup.cmd.
+   - If Windows asks whether to run it, choose Run (or "More info", then "Run anyway").
+   - Choose Yes when Windows asks for administrator permission.
+3. Answer the questions: press Enter to accept the app address, type the printer IP
+   address, and paste the bridge secret (right-click pastes; nothing shows as you paste).
+4. Setup checks the printer and that the app accepts the secret, then starts the
+   bridge. Close the window when it says it is running.
+
+After that
+- The bridge starts by itself whenever the PC starts, even before anyone signs in,
+  and runs with no window. While a pickup is open in the app it keeps the PC from
+  going to sleep; on other days the PC sleeps as usual.
+- Keep the PC on and plugged in during pickups. Closing a laptop lid still puts it to sleep.
+- In the FRFS app, Manage > Connections shows when this PC last checked in.
+- Log file: C:\ProgramData\frfs-print-bridge\logs\bridge.log
+  (type or paste that full path into File Explorer or Notepad to open it).
+
+Update to a new version: unzip the new folder and run its Setup.cmd. Settings are kept.
+Change the printer address or secret: run Setup.cmd -Reconfigure from a Command Prompt
+in this folder.
+Remove it: double-click Uninstall.cmd.
+
+Only one computer should run the print bridge at a time.

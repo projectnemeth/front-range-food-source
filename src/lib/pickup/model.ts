@@ -150,7 +150,7 @@ export function bridgeTimeouts(
         : {
             status: "Outcome unknown",
             failureReason:
-              "The packing Mac collected this label but never said whether it printed. Check the printer before reprinting.",
+              "The packing computer collected this label but never said whether it printed. Check the printer before reprinting.",
           }),
     };
   return null;

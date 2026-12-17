@@ -1,6 +1,6 @@
-// Server side of the print bridge: the small program on the packing Mac that replaces
+// Server side of the print bridge: the small program on the packing computer (Mac or Windows PC) that replaces
 // PrintNode. The Mac calls out to these operations over HTTPS; nothing calls in to it.
-// A label is handed out at most once and is never retried automatically: if the Mac
+// A label is handed out at most once and is never retried automatically: if the computer
 // collects a label and goes quiet, the job becomes "Outcome unknown" and staff reprint
 // on purpose, the same rule PrintNode dispatch follows.
 import { randomUUID } from "node:crypto";
@@ -64,7 +64,7 @@ export class PrintBridge {
   }
   /**
    * Waits up to `waitMs` for a queued label and hands out the oldest one. With no pickup
-   * event open it answers at once with `idle`, so the Mac can check back less often.
+   * event open it answers at once with `idle`, so the computer can check back less often.
    */
   async claim(waitMs: number) {
     const open = await this.db
@@ -123,7 +123,7 @@ export class PrintBridge {
       };
     });
   }
-  /** Records what the Mac saw. A late answer still counts: it is better than "unknown". */
+  /** Records what the computer saw. A late answer still counts: it is better than "unknown". */
   async result(request: Extract<BridgeRequest, { op: "result" }>) {
     return this.db.runTransaction(async (tx) => {
       const ref = this.job(request.id),
@@ -155,7 +155,7 @@ export class PrintBridge {
                 providerState: "error",
                 status: confirmed ? j.status : "Failed",
                 failureReason:
-                  (reason || "The packing Mac could not print this label.") +
+                  (reason || "The packing computer could not print this label.") +
                   " Fix the printer, then reprint with a reason.",
               }
             : {
@@ -163,7 +163,7 @@ export class PrintBridge {
                 providerState: "unknown",
                 status: confirmed ? j.status : "Outcome unknown",
                 failureReason:
-                  (reason || "The packing Mac lost contact with the printer.") +
+                  (reason || "The packing computer lost contact with the printer.") +
                   " The label may have printed. Check before reprinting.",
               };
       tx.update(ref, {
@@ -201,10 +201,10 @@ export async function bridgeHealth(
     return {
       ok: false,
       detail:
-        "The print bridge on the packing Mac has never checked in. Install it (tools/print-bridge) and make sure its secret matches PICKUP_BRIDGE_SECRET.",
+        "The print bridge on the packing computer has never checked in. Install it (tools/print-bridge) and make sure its secret matches PICKUP_BRIDGE_SECRET.",
     };
   const quiet = nowMs - Date.parse(s.lastSeenAt);
-  const mac = s.host ? `The packing Mac (${s.host})` : "The packing Mac";
+  const mac = s.host ? `The packing computer (${s.host})` : "The packing computer";
   if (!(quiet < BRIDGE_STALE_MS))
     return {
       ok: false,

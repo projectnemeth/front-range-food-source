@@ -8,7 +8,17 @@ import {
   printJob,
   printerLock,
   report,
+  defaultConfigPath,
+  keepWindowsAwake,
+  loadConfig,
+  check,
+  awakeSwitch,
+  describeError,
 } from "../tools/print-bridge/bridge.mjs";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { EventEmitter } from "node:events";
 
 const status = ({ paperOut = 0, paused = 0, headUp = 0 } = {}) =>
   `\x02030,${paperOut},${paused},1245,000,0,0,0,000,0,0,0\x03\r\n` +
@@ -160,4 +170,193 @@ test("results are retried when the app is unreachable, but not after a 409", asy
     false,
   );
   assert.equal(conflicts, 1);
+});
+
+test("keeps its settings in the usual place on Windows and on a Mac", () => {
+  assert.equal(
+    defaultConfigPath("win32", { ProgramData: "D:\\Data" }),
+    "D:\\Data\\frfs-print-bridge\\config.json",
+  );
+  assert.equal(
+    defaultConfigPath("win32", {}),
+    "C:\\ProgramData\\frfs-print-bridge\\config.json",
+  );
+  assert.match(
+    defaultConfigPath("darwin", {}),
+    /Library\/Application Support\/frfs-print-bridge\/config\.json$/,
+  );
+});
+
+test("reads a settings file saved with a Windows byte-order mark", () => {
+  const dir = mkdtempSync(join(tmpdir(), "bridge-"));
+  const file = join(dir, "config.json");
+  writeFileSync(
+    file,
+    "\uFEFF" +
+      JSON.stringify({
+        appUrl: "https://app.example.org",
+        secret: "s".repeat(64),
+        printerHost: "10.0.0.5",
+      }),
+  );
+  assert.deepEqual(loadConfig(file), {
+    appUrl: "https://app.example.org",
+    secret: "s".repeat(64),
+    printerHost: "10.0.0.5",
+    printerPort: 9100,
+  });
+});
+
+const configFile = (extra) => {
+  const file = join(mkdtempSync(join(tmpdir(), "bridge-")), "config.json");
+  writeFileSync(
+    file,
+    JSON.stringify({
+      appUrl: "https://app.example.org",
+      secret: "s".repeat(64),
+      ...extra,
+    }),
+  );
+  return file;
+};
+const answer =
+  (status, body = {}) =>
+  async () =>
+    new Response(JSON.stringify(body), { status });
+
+test("--check tests the printer and the secret, with a code setup can act on", async () => {
+  const ready = await fakePrinter();
+  const empty = await fakePrinter(status({ paperOut: 1 }));
+  try {
+    const lines = [];
+    const print = (line) => lines.push(line);
+    const sent = [];
+    const recordingApp = async (url, init) => {
+      sent.push({
+        url,
+        auth: init.headers.Authorization,
+        body: JSON.parse(init.body),
+      });
+      return new Response('{"ok":true}', { status: 200 });
+    };
+    assert.equal(await check(configFile(ready.config), recordingApp, print), 0);
+    assert.equal(sent[0].url, "https://app.example.org/api/pickup/bridge");
+    assert.equal(sent[0].auth, "Bearer " + "s".repeat(64));
+    assert.equal(sent[0].body.op, "heartbeat");
+    assert.match(sent[0].body.version, /-check$/);
+    assert.match(lines.join("\n"), /accepted the bridge secret/);
+
+    lines.length = 0;
+    assert.equal(await check(configFile(empty.config), answer(200), print), 2);
+    assert.match(lines.join("\n"), /out of labels/);
+
+    lines.length = 0;
+    assert.equal(
+      await check(
+        configFile(ready.config),
+        answer(401, { error: "no" }),
+        print,
+      ),
+      3,
+    );
+    assert.match(lines.join("\n"), /does not match PICKUP_BRIDGE_SECRET/);
+
+    lines.length = 0;
+    assert.equal(
+      await check(
+        configFile({ ...ready.config, appUrl: "http://example.org" }),
+        answer(200),
+        print,
+      ),
+      1,
+    );
+    assert.match(lines.join("\n"), /can't be used: appUrl must use https/);
+  } finally {
+    ready.close();
+    empty.close();
+  }
+});
+
+test("network failures name their cause in the log", () => {
+  const e = new TypeError("fetch failed", {
+    cause: Object.assign(new Error("x"), {
+      code: "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+    }),
+  });
+  assert.equal(
+    describeError(e),
+    "fetch failed (UNABLE_TO_GET_ISSUER_CERT_LOCALLY)",
+  );
+  assert.equal(
+    describeError(new Error("App answered 500")),
+    "App answered 500",
+  );
+});
+
+test("on Windows, a hidden PowerShell holds off sleep until the bridge lets go", () => {
+  const calls = [];
+  const child = Object.assign(new EventEmitter(), {
+    stdin: new EventEmitter(),
+  });
+  keepWindowsAwake((cmd, args, options) => {
+    calls.push({ cmd, args, options });
+    return child;
+  }, "C:\\ProgramData\\frfs-print-bridge\\keep-awake.ps1");
+  const [{ cmd, args, options }] = calls;
+  assert.equal(cmd, "powershell.exe");
+  assert.deepEqual(args.slice(-2), [
+    "-File",
+    "C:\\ProgramData\\frfs-print-bridge\\keep-awake.ps1",
+  ]);
+  assert.equal(options.windowsHide, true);
+  assert.equal(options.stdio[0], "pipe");
+});
+
+test("the PC is kept awake only while a pickup is open", () => {
+  let now = 0;
+  const children = [];
+  const awake = awakeSwitch(
+    () => {
+      const child = Object.assign(new EventEmitter(), {
+        ended: false,
+        killed: false,
+        stdin: { end: () => (child.ended = true) },
+        kill: () => (child.killed = true),
+      });
+      children.push(child);
+      return child;
+    },
+    () => now,
+  );
+  awake.on();
+  awake.on();
+  assert.equal(children.length, 1);
+  awake.off();
+  assert.deepEqual([children[0].ended, children[0].killed], [true, true]);
+  awake.off();
+  awake.on();
+  assert.equal(children.length, 2);
+  // If it stops during a pickup it is started again, but at most every 5 minutes.
+  children[1].emit("exit", 1);
+  now += 60000;
+  awake.on();
+  assert.equal(children.length, 2);
+  now += 5 * 60000;
+  awake.on();
+  assert.equal(children.length, 3);
+  // A keep-awake that could not start at all follows the same rule.
+  let tries = 0;
+  const failing = awakeSwitch(
+    () => {
+      tries++;
+      return null;
+    },
+    () => now,
+  );
+  failing.on();
+  failing.on();
+  assert.equal(tries, 1);
+  now += 5 * 60000;
+  failing.on();
+  assert.equal(tries, 2);
 });
