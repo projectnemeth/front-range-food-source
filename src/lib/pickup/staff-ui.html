@@ -738,6 +738,48 @@
         font-size: 20px;
         margin: 0 0 4px;
       }
+      /* Each Manage card folds to its title; This week's pickup folds to Connections. */
+      .cardToggle {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        min-height: 0;
+        margin: -6px -8px;
+        padding: 6px 8px;
+        width: calc(100% + 16px);
+        border: 0;
+        background: none;
+        font: inherit;
+        text-align: left;
+      }
+      .cardToggle:hover {
+        background: #f3f7f8;
+      }
+      .cardToggle::after {
+        content: "";
+        flex: none;
+        width: 9px;
+        height: 9px;
+        border-right: 2.5px solid #566b76;
+        border-bottom: 2.5px solid #566b76;
+        transform: translateY(-3px) rotate(45deg);
+        transition: transform 0.15s;
+      }
+      .card.collapsed .cardToggle::after {
+        transform: rotate(-45deg);
+      }
+      .card.collapsed > h2 {
+        margin-bottom: 0;
+      }
+      .card.collapsed:not([data-collapse="steps"]) > :not(h2),
+      .card.collapsed[data-collapse="steps"] .laterStep,
+      .card.collapsed[data-collapse="steps"] > .lede {
+        display: none;
+      }
+      .card.collapsed[data-collapse="steps"] > h2 {
+        margin-bottom: 12px;
+      }
       .card > .lede {
         margin: 0 0 16px;
         color: #566b76;
@@ -1308,7 +1350,7 @@
           <a href="/pickup/manage">Sign in again</a> to keep managing pickup.
         </div>
         <div class="cards">
-          <section class="card" aria-labelledby="readinessTitle">
+          <section class="card" id="readinessCard" data-collapse="steps" aria-labelledby="readinessTitle">
             <h2 id="readinessTitle">This week&rsquo;s pickup</h2>
             <p class="lede">
               Work top to bottom before doors open. Nothing here prints labels.
@@ -1323,14 +1365,14 @@
                 </div>
               </div>
             </div>
-            <div class="step">
+            <div class="step laterStep">
               <span class="stepNumber" aria-hidden="true">2</span>
               <div class="stepBody">
                 <h3>Pickup event</h3>
                 <div id="setupResult" aria-live="polite"></div>
               </div>
             </div>
-            <div class="step">
+            <div class="step laterStep">
               <span class="stepNumber" aria-hidden="true">3</span>
               <div class="stepBody">
                 <h3>Households</h3>
@@ -1346,7 +1388,7 @@
               </div>
             </div>
           </section>
-          <section class="card" aria-labelledby="devicesTitle">
+          <section class="card" id="devicesCard" data-collapse="start" aria-labelledby="devicesTitle">
             <h2 id="devicesTitle">iPads &amp; phones</h2>
             <p class="lede">
               Pair each church device once. Volunteers never sign in.
@@ -1371,6 +1413,7 @@
           <section
             class="card"
             id="coordinatorCard"
+            data-collapse="start"
             aria-labelledby="coordinatorsTitle"
           >
             <h2 id="coordinatorsTitle">Coordinators</h2>
@@ -1458,7 +1501,7 @@
               <a class="linkButton" href="/packing/manage" target="_blank" rel="noopener">Open sheets &amp; packing</a>
             </div>
           </section>
-          <section class="card" aria-labelledby="attendanceTitle">
+          <section class="card" id="attendanceCard" aria-labelledby="attendanceTitle">
             <h2 id="attendanceTitle">Attendance in Google Sheets</h2>
             <p class="lede">
               Writes FRFS attendance columns on each matching dated response tab.
@@ -3837,6 +3880,48 @@
           setBusy(false);
         }
       }
+      // Collapsible Manage cards. iPads and Coordinators start folded; This
+      // week's pickup folds to Connections and remembers that on this device.
+      const readinessFoldKey = "frfs_manage_readiness_folded";
+      function setCardFolded(card, folded) {
+        card.classList.toggle("collapsed", folded);
+        card.toggleButton?.setAttribute("aria-expanded", String(!folded));
+        if (card.id === "readinessCard")
+          try {
+            localStorage.setItem(readinessFoldKey, folded ? "1" : "");
+          } catch {}
+      }
+      [
+        ["readinessCard", "readinessTitle", false],
+        ["devicesCard", "devicesTitle", true],
+        ["coordinatorCard", "coordinatorsTitle", true],
+        ["noShowCard", "noShowTitle", false],
+        ["packingCard", "packingTitle", false],
+        ["attendanceCard", "attendanceTitle", false],
+      ].forEach(([cardId, titleId, startFolded]) => {
+        const card = $(cardId),
+          title = $(titleId);
+        if (!card || !title) return;
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.className = "cardToggle";
+        toggle.append(...(title.childNodes || []));
+        title.append(toggle);
+        card.toggleButton = toggle;
+        toggle.onclick = () => setCardFolded(card, !card.classList.contains("collapsed"));
+        let folded = startFolded;
+        if (cardId === "readinessCard")
+          try {
+            folded = localStorage.getItem(readinessFoldKey) === "1";
+          } catch {}
+        card.classList.toggle("collapsed", folded);
+        toggle.setAttribute("aria-expanded", String(!folded));
+      });
+      // Help points into folded cards, so open whichever card holds its target.
+      window.unfoldCardFor = (target) => {
+        const card = target.closest?.("#managePanel .card.collapsed");
+        if (card) setCardFolded(card, false);
+      };
       let manageLoaded = false;
       // First visit to Manage loads its cards; later visits keep what is shown.
       let noShowList = [],
@@ -4373,6 +4458,8 @@
           $("helpCount").textContent = "Help · " + (i + 1) + " of " + steps.length;
           $("helpBack").disabled = i === 0;
           $("helpNext").textContent = i === steps.length - 1 ? "Done" : "Next";
+          if (target && document.querySelector(target))
+            window.unfoldCardFor?.(document.querySelector(target));
           if (target && shown(target))
             document.querySelector(target).scrollIntoView({ block: "center" });
           place();
