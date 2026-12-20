@@ -14,7 +14,10 @@ import {
   check,
   awakeSwitch,
   describeError,
+  nextClaimDelay,
+  VERSION,
 } from "../tools/print-bridge/bridge.mjs";
+import { BRIDGE_MIN_VERSION } from "../src/lib/pickup/bridge.ts";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -359,4 +362,14 @@ test("the PC is kept awake only while a pickup is open", () => {
   now += 5 * 60000;
   failing.on();
   assert.equal(tries, 2);
+});
+
+test("asks for labels every few seconds while an event is open, and never long-polls", () => {
+  assert.equal(nextClaimDelay({ job: { id: "x" }, idle: false }), 0);
+  assert.equal(nextClaimDelay({ job: null, idle: false }), 3000);
+  assert.equal(nextClaimDelay({ job: null, idle: true }), 60000);
+  assert.ok(
+    VERSION.localeCompare(BRIDGE_MIN_VERSION, "en", { numeric: true }) >= 0,
+    "the bridge is at least the version the setup check asks for",
+  );
 });

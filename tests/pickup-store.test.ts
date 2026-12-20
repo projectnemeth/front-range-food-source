@@ -1532,6 +1532,16 @@ test("the setup check reports when the packing Mac last checked in", () =>
 
     await bridge.heartbeat({
       op: "heartbeat",
+      version: "print-bridge-2026-12-17.2",
+      host: "Packing-Mac",
+      printer: { ok: true, detail: "Label printer ready." },
+    });
+    health = await printerHealth(adminDb);
+    assert.equal(health.ok, false);
+    assert.match(health.detail, /old print bridge \(print-bridge-2026-12-17\.2\)/);
+
+    await bridge.heartbeat({
+      op: "heartbeat",
       version: "test",
       host: "Packing-Mac",
       printer: { ok: false, detail: "it is out of labels" },

@@ -17,6 +17,15 @@ import {
 /** A bridge that has not checked in for this long is reported as offline. */
 export const BRIDGE_STALE_MS = 90000;
 const POLL_MS = 1000;
+/**
+ * Bridges older than this long-poll the claim route, which keeps a Vercel function busy for
+ * as long as a pickup event is open (about 48 GB-hours of the 360 free per day).
+ */
+export const BRIDGE_MIN_VERSION = "print-bridge-2026-12-19.1";
+const outdated = (version: unknown) =>
+  typeof version === "string" &&
+  /^print-bridge-\d{4}-\d{2}-\d{2}\.\d+$/.test(version) &&
+  version.localeCompare(BRIDGE_MIN_VERSION, "en", { numeric: true }) < 0;
 const now = () => new Date().toISOString();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -63,8 +72,10 @@ export class PrintBridge {
     return this.heartbeat(request);
   }
   /**
-   * Waits up to `waitMs` for a queued label and hands out the oldest one. With no pickup
-   * event open it answers at once with `idle`, so the computer can check back less often.
+   * Hands out the oldest queued label. With no pickup event open it answers with `idle`, so
+   * the computer can check back less often. Current bridges send `waitMs: 0` and ask again
+   * every few seconds; `waitMs` (a server-side wait) is kept only for bridges from before
+   * 2026-12-19, and it is costly: Vercel bills provisioned memory for every second it waits.
    */
   async claim(waitMs: number) {
     const open = await this.db
@@ -214,6 +225,11 @@ export async function bridgeHealth(
     return {
       ok: false,
       detail: `${mac} is online, but the label printer needs attention: ${s.printerDetail || "no status reported"}`,
+    };
+  if (outdated(s.version))
+    return {
+      ok: false,
+      detail: `${mac} is running an old print bridge (${s.version}) that keeps the app's server busy whenever a pickup event is open and can use up the free Vercel allowance. Install the current version from tools/print-bridge.`,
     };
   return {
     ok: true,

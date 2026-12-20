@@ -23,9 +23,19 @@ import {
 } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const VERSION = "print-bridge-2026-12-17.2";
+export const VERSION = "print-bridge-2026-12-19.1";
 const HEARTBEAT_MS = 30000;
 const IDLE_MS = 60000;
+// While a pickup event is open the bridge asks for a label every few seconds. Each ask
+// returns at once: a request held open on the server is billed by Vercel for every second
+// it waits, so a long poll kept a function busy around the clock while an event was open.
+const POLL_MS = 3000;
+
+/** How long to wait before asking again: at once after a label, slowly with no event open. */
+export function nextClaimDelay(answer) {
+  if (answer.job) return 0;
+  return answer.idle ? IDLE_MS : POLL_MS;
+}
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let logFile = null;
@@ -399,7 +409,7 @@ export async function run(config) {
   for (;;) {
     let answer;
     try {
-      answer = await call({ op: "claim", waitMs: 20000 });
+      answer = await call({ op: "claim", waitMs: 0 }, 15000);
       backoff = 5000;
     } catch (e) {
       log("could not reach the app:", describeError(e));
@@ -418,9 +428,9 @@ export async function run(config) {
       log(
         `label ${job.id.slice(0, 8)}: ${result.outcome}${result.reason ? ` (${result.reason})` : ""}${sent ? "" : " (result not recorded)"}`,
       );
-    } else if (answer.idle) {
-      await sleep(IDLE_MS);
     }
+    const delay = nextClaimDelay(answer);
+    if (delay) await sleep(delay);
   }
 }
 
