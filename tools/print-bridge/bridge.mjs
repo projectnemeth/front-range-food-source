@@ -23,18 +23,23 @@ import {
 } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const VERSION = "print-bridge-2026-12-19.1";
+export const VERSION = "print-bridge-2026-12-23.1";
 const HEARTBEAT_MS = 30000;
 const IDLE_MS = 60000;
 // While a pickup event is open the bridge asks for a label every few seconds. Each ask
 // returns at once: a request held open on the server is billed by Vercel for every second
 // it waits, so a long poll kept a function busy around the clock while an event was open.
+// The app says how soon to ask again (`pollMs`): quickly around a pickup date, slowly on
+// other days. This is the pace when it doesn't say.
 const POLL_MS = 3000;
 
 /** How long to wait before asking again: at once after a label, slowly with no event open. */
 export function nextClaimDelay(answer) {
   if (answer.job) return 0;
-  return answer.idle ? IDLE_MS : POLL_MS;
+  if (answer.idle) return IDLE_MS;
+  return Number.isFinite(answer.pollMs)
+    ? Math.min(Math.max(answer.pollMs, 1000), IDLE_MS)
+    : POLL_MS;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -368,6 +368,12 @@ test("asks for labels every few seconds while an event is open, and never long-p
   assert.equal(nextClaimDelay({ job: { id: "x" }, idle: false }), 0);
   assert.equal(nextClaimDelay({ job: null, idle: false }), 3000);
   assert.equal(nextClaimDelay({ job: null, idle: true }), 60000);
+  // The app sets the pace, within limits.
+  assert.equal(nextClaimDelay({ job: null, idle: false, pollMs: 20000 }), 20000);
+  assert.equal(nextClaimDelay({ job: null, idle: false, pollMs: 0 }), 1000);
+  assert.equal(nextClaimDelay({ job: null, idle: false, pollMs: 1e9 }), 60000);
+  assert.equal(nextClaimDelay({ job: { id: "x" }, pollMs: 20000 }), 0);
+  assert.equal(nextClaimDelay({ job: null, idle: true, pollMs: 3000 }), 60000);
   assert.ok(
     VERSION.localeCompare(BRIDGE_MIN_VERSION, "en", { numeric: true }) >= 0,
     "the bridge is at least the version the setup check asks for",

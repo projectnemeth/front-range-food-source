@@ -59,7 +59,7 @@ A single Node script with no dependencies (about 200 lines) runs on the Mac unde
 ```
 iPad ──HTTPS──▶ Vercel app ──Firestore job "Queued"──┐
                                                     │
-Mac print bridge ──HTTPS, every 3 s──────────────────┘
+Mac print bridge ──HTTPS, every 3 s or 20 s──────────┘
       │  claim job → TCP 9100 → ZD421
       └─ report Printed / Failed, heartbeat + printer status
 ```
@@ -69,7 +69,7 @@ Mac print bridge ──HTTPS, every 3 s─────────────�
 1. **Provider switch.** Add `PICKUP_PRINT_PROVIDER=printnode|bridge` (default `printnode`), so both can run while we switch over and PrintNode can be switched back on in one step.
 2. **`dispatch()` for the bridge.** It keeps the existing transaction (expiry, source-changed checks). It moves the job to `Queued` instead of calling PrintNode, with `providerId` set to the job ID.
 3. **New routes under `/api/pickup/bridge/`**, authenticated with `PICKUP_BRIDGE_SECRET` (server-only, compared in constant time, separate from `CRON_SECRET`):
-   - `POST claim`: answers at once (the bridge sends `waitMs: 0` and asks again every 3 s while an event is open). It looks in Firestore for the oldest `Queued` job. Bridges before `print-bridge-2026-12-19.1` sent `waitMs: 20000`, a long poll the route still honours for them, and Check setup flags them as out of date. It claims the job in a transaction (`Sending to printer` with a 30 s lease) and returns `{id, zpl}`. A job past its 120 s expiry is marked `Failed` with the existing "expired" message, never printed.
+   - `POST claim`: answers at once (the bridge sends `waitMs: 0` and asks again after the `pollMs` in the answer: 3 s on a pickup day and the day before, 20 s on other days while an event is open). It looks in Firestore for the oldest `Queued` job. Bridges before `print-bridge-2026-12-19.1` sent `waitMs: 20000`, a long poll the route still honours for them, and Check setup flags them as out of date. It claims the job in a transaction (`Sending to printer` with a 30 s lease) and returns `{id, zpl}`. A job past its 120 s expiry is marked `Failed` with the existing "expired" message, never printed.
    - `POST result`: `{id, outcome: "printed" | "failed", reason}`. Printed becomes `Submitted` with `providerState: "done"`, and failed becomes `Failed` with a staff-facing reason.
    - `POST heartbeat`: every 30 s. It reports the bridge version and the printer status from step 4 below.
 4. **No automatic retry.** This keeps the current rule. If the lease runs out after a claim, for example because the Mac crashed mid-send, the job becomes `Outcome unknown` and staff reprint on purpose. A label can't print twice without someone asking.
@@ -87,7 +87,7 @@ Mac print bridge ──HTTPS, every 3 s─────────────�
 ### Cost
 
 - PrintNode: $9/month, which is $108/year.
-- Bridge: $0 extra on the current Vercel and Firebase plans, as long as the bridge never long-polls. The first version did, on the assumption that Vercel bills only active CPU. It does not: Fluid compute also bills Provisioned Memory (function memory × the time a request is open, waiting included). A 20 s long poll repeated back to back kept a 2 GB function busy for as long as an event was open, about 48 GB-hours a day against the Hobby allowance of 360 a month, and Vercel pauses the project past that. Since 2026-12-19 the bridge asks every 3 s and each ask returns at once: roughly 0.3 GB-hours per hour an event is open. Close pickup events when the day is done. The Firestore checks add about 2,400 reads per hour while an event is open. To stay well inside the free tier, the bridge polls only while a pickup event is enabled and slows to one check a minute otherwise.
+- Bridge: $0 extra on the current Vercel and Firebase plans, as long as the bridge never long-polls. The first version did, on the assumption that Vercel bills only active CPU. It does not: Fluid compute also bills Provisioned Memory (function memory × the time a request is open, waiting included). A 20 s long poll repeated back to back kept a 2 GB function busy for as long as an event was open, about 48 GB-hours a day against the Hobby allowance of 360 a month, and Vercel pauses the project past that. Since 2026-12-19 the bridge asks every 3 s and each ask returns at once: roughly 0.3 GB-hours per hour an event is open. Asking every 3 s around the clock then used about 7.5 minutes of Active CPU a day, close to the 4 hours a month Hobby allows, so since `print-bridge-2026-12-23.1` the app sets the pace: 3 s around a pickup date and 20 s on other days. Close pickup events when the day is done. The Firestore checks add about 2,400 reads per hour while an event is open. To stay well inside the free tier, the bridge polls only while a pickup event is enabled and slows to one check a minute otherwise.
 - The real cost is upkeep. We own the reliability that PrintNode handled, including a Mac that sleeps, a printer IP that changes, and macOS updates. The heartbeat warnings above exist to make those failures obvious.
 
 ### Printer IP

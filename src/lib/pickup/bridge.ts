@@ -12,7 +12,10 @@ import {
   bridgeTimeouts,
   clean,
   type Job,
+  type PickupEvent,
 } from "./model";
+import { dateForPickup } from "./event-order";
+import { today } from "./no-show";
 
 /** A bridge that has not checked in for this long is reported as offline. */
 export const BRIDGE_STALE_MS = 90000;
@@ -26,6 +29,22 @@ const outdated = (version: unknown) =>
   typeof version === "string" &&
   /^print-bridge-\d{4}-\d{2}-\d{2}\.\d+$/.test(version) &&
   version.localeCompare(BRIDGE_MIN_VERSION, "en", { numeric: true }) < 0;
+/** How often the bridge asks for a label on a pickup day and the day before it. */
+export const PICKUP_POLL_MS = 3000;
+/**
+ * How often it asks on other days while an event is open. Every ask costs Vercel CPU, and an
+ * event is often open for weeks. Kept under the 30 s after which the iPad calls a label stuck.
+ */
+export const QUIET_POLL_MS = 20000;
+/** The pace for the open events' pickup dates; an event with no known date counts as today. */
+export function claimPace(dates: (string | undefined)[], day: string) {
+  const tomorrow = new Date(Date.parse(day) + 86400000)
+    .toISOString()
+    .slice(0, 10);
+  return dates.some((d) => !d || d === day || d === tomorrow)
+    ? PICKUP_POLL_MS
+    : QUIET_POLL_MS;
+}
 const now = () => new Date().toISOString();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -73,7 +92,8 @@ export class PrintBridge {
   }
   /**
    * Hands out the oldest queued label. With no pickup event open it answers with `idle`, so
-   * the computer can check back less often. Current bridges send `waitMs: 0` and ask again
+   * the computer can check back less often. With one open, `pollMs` says how soon to ask
+   * again: quickly around a pickup date, slowly otherwise. Current bridges send `waitMs: 0` and ask again
    * every few seconds; `waitMs` (a server-side wait) is kept only for bridges from before
    * 2026-12-19, and it is costly: Vercel bills provisioned memory for every second it waits.
    */
@@ -81,8 +101,17 @@ export class PrintBridge {
     const open = await this.db
       .collection("pickupEvents")
       .where("enabled", "==", true)
-      .limit(1)
       .get();
+    const pollMs = claimPace(
+      open.docs.map((d) => {
+        const event = d.data() as PickupEvent;
+        return (
+          event.pickupDate ||
+          dateForPickup(event.sourceTitle || event.label, d.createTime.toDate())
+        );
+      }),
+      today(),
+    );
     const deadline = Date.now() + waitMs;
     for (;;) {
       const queued = await this.db
@@ -95,10 +124,10 @@ export class PrintBridge {
         .sort((a, b) => String(a.queuedAt).localeCompare(String(b.queuedAt)));
       for (const candidate of oldestFirst) {
         const claimed = await this.claimOne(candidate.id);
-        if (claimed) return { job: claimed, idle: false };
+        if (claimed) return { job: claimed, idle: false, pollMs };
       }
       if (open.empty || Date.now() + POLL_MS > deadline)
-        return { job: null, idle: open.empty };
+        return { job: null, idle: open.empty, pollMs };
       await sleep(POLL_MS);
     }
   }

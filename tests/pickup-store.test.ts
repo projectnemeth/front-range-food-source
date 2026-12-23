@@ -30,7 +30,7 @@ import {
 } from "../src/lib/pickup/coordinators";
 import { POST } from "../src/app/api/pickup/route";
 import { POST as bridgePost } from "../src/app/api/pickup/bridge/route";
-import { PrintBridge } from "../src/lib/pickup/bridge";
+import { PrintBridge, claimPace } from "../src/lib/pickup/bridge";
 import { GET as worker } from "../src/app/api/pickup/worker/route";
 let env: RulesTestEnvironment;
 const store = new PickupStore(adminDb),
@@ -1511,7 +1511,33 @@ test("the bridge endpoint needs the bridge secret", () =>
     assert.equal((await call("Bearer test-worker-secret")).status, 401);
     const ok = await call("Bearer " + BRIDGE_SECRET);
     assert.equal(ok.status, 200);
-    assert.deepEqual(await ok.json(), { job: null, idle: false });
+    assert.deepEqual(await ok.json(), {
+      job: null,
+      idle: false,
+      pollMs: 3000,
+    });
+  }));
+
+test("the bridge is told to ask quickly around a pickup date and slowly otherwise", () =>
+  withBridge(async () => {
+    const day = "2026-12-31";
+    assert.equal(claimPace(["2026-12-31"], day), 3000);
+    assert.equal(claimPace(["2027-01-01"], day), 3000, "the day before");
+    assert.equal(claimPace(["2027-01-02"], day), 20000);
+    assert.equal(claimPace(["2026-12-30"], day), 20000, "a past pickup");
+    assert.equal(claimPace(["2026-12-05", "2027-01-01"], day), 3000);
+    assert.equal(claimPace([undefined], day), 3000, "no known date");
+
+    const event = adminDb.doc(`pickupEvents/${key("sheet-12")}`);
+    await event.update({ pickupDate: "2020-01-04" });
+    const quiet = await bridge.claim(0);
+    assert.equal(quiet.pollMs, 20000);
+    assert.equal(quiet.idle, false, "an open event still keeps the PC awake");
+    // A label is still handed out on a quiet day.
+    const sent = await store.action(action(), "device:1");
+    assert.equal((await bridge.claim(0)).job?.id, sent.job!.id);
+    await event.update({ enabled: false });
+    assert.equal((await bridge.claim(0)).idle, true);
   }));
 
 test("the setup check reports when the packing Mac last checked in", () =>
